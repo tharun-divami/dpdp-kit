@@ -109,6 +109,8 @@ cover duties the Act and Rules require at application level that the checklist d
 - Legal choices (retention ceilings, purposes, lawful ground, response periods) come from the organisation. Mark them
   `TBD — <owner>` and never invent them.
 - Every control ends with evidence an auditor can check: a file path, a test run, a CI run, or a record.
-- This kit covers the application and its delivery pipeline. Database administration, infrastructure, endpoints,
-  backups, DR and vendor contracts belong to separate DB and infrastructure checklists. Where a control depends on
-  them, it says so and Assess mode reports them as "Not verifiable".
+- Controls 01–32 cover the application and its delivery pipeline. Database-side controls (encryption at rest,
+  backups, restore and DR, DBA access, DB audit logs, hardening, network exposure) are in `controls/db/` (DB-01 to
+  DB-28, index in `controls/db/README.md`): read the matching DB file when the work is on the database itself.
+  Infrastructure, endpoints and vendor contracts belong to separate checklists; Assess mode reports them as
+  "Not verifiable".

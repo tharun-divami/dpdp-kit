@@ -25,6 +25,7 @@ dpdp-kit/
   skill/SKILL.md                 skill index: work type -> control file; build and assess modes
   skill/controls/_TEMPLATE.md    format every control file follows
   skill/controls/NN-*.md         one file per control (01–32) — same in every repo
+  skill/controls/db/DB-NN-*.md    database controls (DB-01–28), index in skill/controls/db/README.md
   skill/reference/dpdp-law.md    Act and Rules provisions the controls cite (official text)
   skill/reference/conventions.md owner of each rule, shared binding names, default values
   templates/project-bindings.md  blank per-project bindings (generated)
