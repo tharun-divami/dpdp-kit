@@ -8,15 +8,14 @@ out, the kit left out too. This file maps each obligation to the control that no
 
 ## Scope
 
-The kit covers the **application and its delivery pipeline**. The client keeps separate DB and infrastructure DPDP
-checklists for:
-- TDE and server or endpoint encryption;
-- backups, restore tests and DR;
-- vendor DPDP clauses;
+Controls 01–32 cover the **application and its delivery pipeline**. Database-side controls (TDE, encrypted backups,
+restore tests and DR, DBA access, DB audit logs, network exposure, vendor DPDP clauses for DB vendors) are in
+`skill/controls/db/` (DB-01 to DB-28). Infrastructure and organisational items stay outside the kit, and Assess mode
+reports them as "Not verifiable":
+- server and endpoint encryption;
+- network segmentation and PAM;
 - the 72-hour Board breach workflow;
-- network segmentation and PAM.
-
-Those stay out of the kit. Assess mode reports them as "Not verifiable".
+- vendor contracts in general.
 
 ## Coverage map
 
