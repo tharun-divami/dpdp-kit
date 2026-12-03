@@ -28,6 +28,7 @@ dpdp-kit/
   skill/controls/db/DB-NN-*.md    database controls (DB-01–28), index in skill/controls/db/README.md
   skill/reference/dpdp-law.md    Act and Rules provisions the controls cite (official text)
   skill/reference/conventions.md owner of each rule, shared binding names, default values
+  skill/reference/dpdp-act-and-rules.md  wider DPDP background: status, sector overlaps, case law (3 Dec 2026)
   templates/project-bindings.md  blank per-project bindings (generated)
   templates/claude-md-block.md   the CLAUDE.md block
   tools/gen-bindings-template.py regenerates templates/project-bindings.md from the control files
@@ -72,6 +73,15 @@ Then:
 3. Commit `.gitmodules`, `dpdp-kit`, `.dpdp-kit/`, the `.claude/skills/dpdp-controls` symlink and `CLAUDE.md`.
 
 Without submodules, `bash dpdp-kit/install.sh /path/to/other-repo` copies the kit. Copies drift; use only for trials.
+
+## Legal reference
+
+- [skill/reference/dpdp-law.md](skill/reference/dpdp-law.md): the Act and Rules text the controls cite. It is the
+  authority.
+- [skill/reference/dpdp-act-and-rules.md](skill/reference/dpdp-act-and-rules.md): wider background as of
+  3 Dec 2026: commencement phases, Board status, penalties, CERT-In/IRDAI/RBI overlaps, case law, official Gazette
+  links and tagged engineering requirements. It is a secondary summary; update it when MeitY or the Board issues
+  anything new.
 
 ## Change a control
 

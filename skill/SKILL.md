@@ -60,6 +60,13 @@ Use this when asked "how DPDP compliant is this", "which controls exist", or bef
 
 For large repos, assess in groups (01–05, 06–12, 13–18, 19–24, 25–32) so each group gets a full read.
 
+## Legal reference
+
+`reference/dpdp-act-and-rules.md` is wider background (as of 3 Dec 2026): commencement phases, Board status,
+penalties, CERT-In/IRDAI/RBI overlaps, case law, Gazette links, requirement IDs such as CONS-08 or RET-02. Do not
+load it by default; read only the section you need when the user asks a legal or status question that
+`reference/dpdp-law.md` does not answer. It is a secondary summary: cite `reference/dpdp-law.md` for legal text.
+
 ## Index
 
 | # | File | Read when the work involves | Type |
