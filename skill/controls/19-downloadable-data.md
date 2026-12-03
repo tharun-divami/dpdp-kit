@@ -1,95 +1,129 @@
-# Control 19: Provide Downloadable Data (right to access)
+# Control 19: Provide Downloadable Data (right to access a summary of my data)
 
-**DPDP:** Act s.11 (right to access information), DPDP Rules 2025 r.14 (rights of data principals), r.9 (contact in every rights response)
+**DPDP:** Act s.11(1)(a)–(c), s.11(2), s.8(5); Rules r.9, r.14(1), r.23(2)
+**Also:** OWASP ASVS 5.0 (V8 authorisation, V1 output encoding for CSV/formula injection)
 **Type:** Feature (backend + frontend)
-**Bindings:** `callerIdentity`, `personalDataSources`, `sharedWithSources`, `requestRegister`, `fileBuilder`, `selfServicePage`, `privacyNotice`
-**Related controls:** 12 Rate limiting, 18 Data correction, 20 DPO display, 27 Data flow map
+**Applies when:** The product holds personal data given with consent or under s.7(a) (s.11). For data held only on other s.7 grounds (for example s.7(i)), the control is recommended practice: build it by choice and its rules are then (policy).
+**Bindings:** `identityVerifier`, `dataInventory`, `purposeRegister`, `recipientRegister`, `disclosureLog`, `exportBuilder`, `requestRegister`, `contactSource`, `rateLimiter`
+**Related controls:** 06 SSO and MFA, 07 Access control, 10 Injection and XSS, 12 Rate limits, 20 DPO details, 27 Data-flow map, 31 Rights and grievance desk
 
 ## Requirement
 
-What the law asks:
-- s.11: on request, give the person (a) a summary of their personal data being processed and the processing done on it,
-  and (b) the identities of every other data fiduciary and data processor it was shared with, and what was shared.
-- r.14(1): prominently publish, on the app/website, HOW to make the request and WHAT identifier is needed.
-- r.14(3): publish the grievance response period, not exceeding 90 days. (The client SOP in `DPDP_Governance.csv`
-  applies the same 90 days to all rights requests, and `DPDP_DP_Request_Register.csv` expects every request logged.)
-- r.9: mention the DPO / contact person's business contact in every response to a rights request.
-
-What the control means in the app: a signed-in user downloads that summary themselves, at any time, as one
-file. Self-service resolves the request the instant it is made, but it still counts as a request and is recorded as one.
+What the law asks: on request, the fiduciary gives the person (a) "a summary of personal data which is being
+processed" and "the processing activities undertaken" on it; (b) "the identities of all other Data Fiduciaries and
+Data Processors with whom the personal data has been shared", with a description of what was shared; and (c) any
+other prescribed information (none prescribed yet) (s.11(1)). (b) and (c) do not cover sharing with another "Data
+Fiduciary authorised by law" that asked in writing to prevent, detect or investigate offences or cyber incidents,
+or for prosecution or punishment of offences (s.11(2)). The right covers
+data given with consent, including under s.7(a). How to make the request is published (r.14(1), see 31), and every
+reply carries the business contact (r.9, see 20).
+What the control means in the app: a signed-in person downloads one file with three parts: their data, what is done
+with it and why, and who it was shared with. Each download is a rights request, recorded in the register (see 31).
+People who cannot sign in use the desk in 31.
 
 ## Decide before building
 
-Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md` under "Decisions".
-- Data in scope — which tables/entities hold this person's data. Default: everything in the data-flow map (control 27); if none exists, build the list with the user before coding.
-- Dependants' data — include data the user provided about others (family members)? Default: yes, because the user supplied it, but confirm.
-- File format — xlsx / csv / pdf. Default: xlsx, because multiple tables fit in sheets and non-technical users can open it.
-- Delivery — synchronous response vs async job + emailed link. Default: synchronous unless the build takes over ~10 s.
-- Register-write failure — block the download or log and continue. Default: log as error and continue, so a logging outage does not deny a legal right.
+Ask the user; do not guess. Record the answers in `.dpdp-kit/project-bindings.md` under "Decisions".
+- **D1 Scope by ground** — options: only data processed on consent or s.7(a) / everything the person can be linked to. Default: everything, labelled with its ground from `purposeRegister`, because one export is simpler and over-disclosure of a person's own data carries little risk. Data held only on other s.7 grounds (for example s.7(i)) is outside s.11; including it is policy.
+- **D2 Data about others** — options: include data the person supplied about others (dependants, nominees) / exclude. Default: include what this person supplied, because it is "their" submission; never include data others supplied about them unless counsel agrees.
+- **D3 File format** — options: xlsx / csv in a zip / pdf / json. Default: xlsx with one sheet per part, readable by non-technical people; add json if the team wants machine-readable output.
+- **D4 Delivery** — options: synchronous download / async job with a link. Default: synchronous unless the build takes over about 10 s; async links are single-use and expire within 24 h (policy).
+- **D5 Reply period for the offline route** — not set by law. Default: the grievance period from 31, `TBD — owner`.
+- **D6 Register unavailable** — options: refuse the download and point to the desk (31) / build the file, log an error and back-fill the row. Default: refuse, because an access request with no register row cannot be proved or tracked; teams that put availability first pick back-fill and alert on every gap (policy).
 
 ## Rules
 
-- Identity comes ONLY from the verified token (`callerIdentity`). The endpoint accepts no user id in path, query or body. — why: any id input becomes an IDOR that leaks one person's full profile to another.
-- Refuse admin/HR tokens on this endpoint. — why: it is the data principal's right; admins have their own audited exports.
-- If the service trusts a gateway to verify the JWT signature, the service MUST NOT be reachable except through that gateway.
-- Export from an explicit field allow-list. NEVER spread an entity or `SELECT *`. Exclude passwords, hashes, OTPs, tokens, internal flags, other users' data. — why: new columns added later must not leak into the file silently.
-- Read encrypted PII through the layer that decrypts it (ORM entity with field transformers), not raw SQL. — why: raw SQL returns ciphertext.
-- Include records still held even if soft-deleted (removed dependants, past enrolments), labelled with status. — why: s.11 covers data being processed; stored is processed.
-- The "Shared with" section lists recipient, role, purpose and data categories, derived from this user's actual links (their policies, vendors actually used), not a static global list. — why: s.11(1)(b) asks who THIS person's data went to.
-- Record every download in `requestRegister`: type `Access`, user id, identity verified = Y (token), received and resolved timestamps, days to resolve = 0, IP, user agent, trace id. Write it after the file is built. — why: the register is the audit proof for r.14.
-- `privacyNotice` states where the data can be downloaded, and the entry point is visible on the user's own profile/privacy page. — why: r.14(1) requires the means to be published prominently.
-- The file (or the download screen) shows the DPO / grievance contact (control 20). — why: r.9 requires it in every rights response.
-- Provide an offline route for people who cannot sign in (grievance/DPO contact, control 20), logged in the same register and closed within the published period (max 90 days).
-- Logs carry ids and counts only, never field values.
-- Human-readable output: friendly labels, not column names; date-only fields formatted without timezone conversion. — why: a UTC shift turns a date of birth into the previous day.
-- SHOULD: rate-limit the endpoint (control 12) and send `Cache-Control: no-store`. — why: the response is a full PII dump.
-- Raw SQL must be parameterised (security-rules 07).
+**Who may download**
+- The subject comes only from the verified session or token; the endpoint takes no user id in path, query or body. (see 07)
+- Self-service is allowed when `actorId == subjectId`, whatever the `actorType`; staff acting for someone else go through 31 with a role that permits it. (see 07)
+- A fresh re-authentication or step-up (`identityVerifier`) is required before the file is built. (see 06)
+- The endpoint is rate-limited with the rights-request limit from 12. (see 12)
+
+**What the file contains**
+- Part 1 lists the person's personal data from `dataInventory`, read through an explicit field allow-list; secrets, hashes, OTPs, tokens and internal flags are never exported. (s.11(1)(a))
+- Part 2 lists the processing activities: for each data class, the purposes and ground from `purposeRegister`, the operations (collect, store, share, profile) and the retention. (s.11(1)(a))
+- Part 3 lists every fiduciary and processor that received this person's data, from `disclosureLog.forSubject`, with identity and role from `recipientRegister` and the data classes shared. (s.11(1)(b))
+- Rows with `lawfulRequest` (a written request from a fiduciary authorised by law) are left out of Part 3. (s.11(2))
+- Rows with `suppressed` (a government direction not to tell the person) are left out of Part 3 and of every screen. (r.23(2))
+- Data still held but restricted (soft-deleted, held under r.8(3) or a legal hold) is included and labelled with its status. (s.11(1)(a))
+- Encrypted fields are decrypted through the normal data layer; the file never contains ciphertext. (s.11(1)(a))
+- Every cell that starts with `=`, `+`, `-`, `@`, tab or CR is neutralised before writing. (see 10)
+- Date-only fields are written without a timezone shift. (policy)
+- The file and the download screen show the contact from `contactSource`. (r.9)
+
+**Handling**
+- The response sends `Cache-Control: no-store`; async files sit in private storage and are deleted after the link expires. (s.8(5))
+- Self-service opens exactly one `requestRegister` row (19 is an intake point); a request routed from 31 uses its `requestId`. It closes as `fulfilled`, or a failed build sets `on_hold` for the desk. (see 31)
+- If the register cannot be written, the endpoint follows D6; it never silently serves an unrecorded request. (policy)
+- Logs and audit events carry ids and counts only, never field values. (see 13)
 
 ## Implementation steps
 
-1. Settle every item under "Decide before building"; record answers in bindings.
-2. Fill `personalDataSources` and `sharedWithSources` from the agreed scope.
-3. Backend: `GET <base>/data-export` controller → service reads via allow-lists → `fileBuilder` → `requestRegister`.
-4. Frontend: a "Download my data" section on `selfServicePage`. It sends nothing about the user, shows a loading state and a generic error toast.
-5. Add the "how to get your data" line to `privacyNotice`.
+1. Settle D1–D6. Confirm `dataInventory`, `purposeRegister` and `recipientRegister` exist (27 builds them).
+2. Implement `exportBuilder` with one sheet per part and the cell neutralising from 10.
+3. Add the endpoint: verified session → `identityVerifier` step-up → `requestRegister.open` → build from `dataInventory`, `purposeRegister` and `disclosureLog` → close → send.
+4. Add a "Download my data" entry on the person's privacy or profile page; show `contactSource` beside it.
+5. Make sure 31 publishes this route among the means to exercise rights (r.14(1)).
 6. Write the tests under Verify.
 
 ## Correct pattern
 
 ```typescript
-@Get("data-export")
-@Header("Cache-Control", "no-store")
-async download(@Req() req: Request) {
-  const { userId } = readVerifiedClaims(req);          // never req.params / req.query / req.body
-  const file = await this.svc.export(userId);          // allow-listed fields, decrypted via entity
-  await this.register.record({ type: "Access", userId, resolvedInDays: 0, ip: req.ip });
-  return { data: file };                               // { fileName, mimeType, base64 }
+// Illustrative TypeScript: adapt to the host stack using the bindings.
+async function downloadMyData(req: AuthedRequest, res: HttpResponse): Promise<void> {
+  const subjectId = req.session.actorId;                    // self: actorId == subjectId, any actorType (07)
+  await rateLimiter.consume("rights-request", subjectId);   // limit from control 12
+  await identityVerifier.requireRecent(req);                // step-up, see control 06
+  const requestId = await requestRegister.open({ type: "access", subjectId, channel: "self-service" });
+  try {
+    const stores = dataInventory.storesHoldingSubjectData(); // register lookup: store, fields, purposeIds
+    const file = await exportBuilder.build({
+      personalData: await Promise.all(stores.map((st) => st.readAllowListed(subjectId))), // decrypted
+      processing: stores.flatMap((st) => st.purposeIds.map((id) => purposeRegister.get(id))),
+      sharedWith: (await disclosureLog.forSubject(subjectId))
+        .filter((row) => !row.lawfulRequest && !row.suppressed)            // s.11(2), r.23(2)
+        .map((row) => ({ ...row, recipient: recipientRegister.get(row.recipientId) })),
+      contact: await contactSource.current(),
+    });                                                      // neutralises formula cells
+    await requestRegister.close(requestId, "fulfilled");
+    res.setHeader("Cache-Control", "no-store");
+    res.download(file.name, file.bytes);
+  } catch (err) {
+    await requestRegister.update(requestId, { status: "on_hold" }); // the desk (31) follows up
+    throw err;
+  }
 }
 ```
 
 ## Bad pattern
 
 ```typescript
-@Get("data-export/:userId")                             // BAD: anyone can fetch anyone (IDOR)
-async download(@Param("userId") id: number) {
-  const row = await this.ds.query("SELECT * FROM employee WHERE id = $1", [id]); // BAD: all columns, ciphertext
-  return toCsv(row);                                    // BAD: no register entry, no "shared with"
-}
+// BAD: id from the URL (IDOR), SELECT * (secrets and ciphertext), no processing or recipients, no register entry
+app.get("/data-export/:userId", async (req, res) => {
+  const rows = await db.query("SELECT * FROM users WHERE id = $1", [req.params.userId]);
+  res.send(toCsv(rows));                                    // BAD: "=HYPERLINK(...)" in a name runs in Excel
+});
 ```
 
 ## Verify
 
-- [ ] Queries are scoped only to the caller's id; a supplied id param is ignored or rejected.
-- [ ] Admin/HR token → 403. Unknown user → 404 and no register row.
-- [ ] Output contains no password/hash/token/OTP fields and no ciphertext.
-- [ ] Soft-deleted dependants and past enrolments appear with a status.
-- [ ] "Shared with" lists only recipients linked to this user.
-- [ ] Exactly one register row (type Access) per successful download; none on failure.
-- [ ] Privacy notice text names where to download the data.
-- [ ] The file or download screen shows the DPO / grievance contact.
+- [ ] Request with another user's id in path, query or body → the file still contains only the caller's data.
+- [ ] A staff token downloads only the staff member's own data; reaching another person's data needs the 31 route and a role. Request without a fresh step-up → challenge, no file.
+- [ ] More requests than the limit set in control 12 → 429.
+- [ ] File has three parts; Part 2 shows purpose, ground and retention for each data class in the inventory.
+- [ ] Grep the file for password, hash, otp, token, and for base64 ciphertext: no hits.
+- [ ] Part 3 lists only recipients linked to this test user, and omits a seeded `lawfulRequest` row and a seeded `suppressed` row.
+- [ ] A restricted (soft-deleted or r.8(3)-held) record appears with its status label.
+- [ ] A name stored as `=1+1` appears as text when the xlsx/csv is opened.
+- [ ] Date of birth `2000-01-01` exports as `2000-01-01` with the server in UTC and the user in IST.
+- [ ] Contact from `contactSource` appears in the file and on the download screen.
+- [ ] Response has `Cache-Control: no-store`; an expired async link returns 404 and the file is gone from storage.
+- [ ] One register row per attempt, closed as `fulfilled`, or `on_hold` after a forced build failure.
+- [ ] With the register down, the download behaves as D6 says (refused with the desk route, or built with an error logged and the row back-filled).
+- [ ] Log lines for a download contain no field values.
 
 ## Evidence for audit
 
-- Screenshot of the UI entry point and of the privacy-notice line, plus a sample file for a test user.
-- The register row for that download (maps to `DPDP_DP_Request_Register.csv` columns).
+- Screenshot of the entry point and the contact beside it; a sample file for a test user.
+- The register rows for that download.
 - A passing test run for the cases above.

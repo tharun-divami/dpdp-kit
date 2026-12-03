@@ -1,84 +1,100 @@
-# Control 20: Show DPO Details (grievance / contact person display)
+# Control 20: Show DPO Details (publish who answers questions about personal data)
 
-**DPDP:** DPDP Rules 2025 r.9 (contact information of person to answer questions), r.14(3) (grievance period); Act s.8(9), s.13
-**Type:** Feature (frontend + content)
-**Bindings:** `contactSource`, `contactDisplayPages`, `rightsResponseTemplates`, `grievanceChannel`, `requestRegister`
-**Related controls:** 1 Privacy notice, 3 Consent withdrawal, 18 Data correction, 19 Data export
+**DPDP:** Act s.8(9), s.8(10), s.10(2)(a); Rules r.9, r.7(1)(e)
+**Also:** OWASP ASVS 5.0 (V1 output encoding for links)
+**Type:** Feature (frontend + content + message templates)
+**Applies when:** Always.
+**Bindings:** `contactSource`, `contactDisplayPages`, `rightsResponseTemplates`, `eventLogger`
+**Related controls:** 01 Privacy notice, 19 Downloadable data, 30 Breach notice, 31 Rights and grievance desk
 
 ## Requirement
 
-What the law asks:
-- r.9: prominently publish on the website or app the business contact information of the Data Protection
-  Officer (if one is required) or of a person who can answer questions about the processing of personal data,
-  AND mention that contact in every response to a communication about a data principal's rights.
-- r.14(3): prominently publish the period for responding to grievances, not exceeding 90 days.
-
-What the control means in the app: any user, signed in or not, can find the contact name/role, email (and
-phone or address if decided) and the grievance response period from a visible place; every rights-related
-email, screen and file the app produces carries the same contact.
+What the law asks: publish the business contact of the Data Protection Officer, if applicable, or of a person who
+can answer the person's questions about the processing (s.8(9)). "Prominently publish on its website or app, and
+mention in every response to a communication for the exercise of the rights" that contact (r.9). A breach notice
+also gives a business contact (r.7(1)(e), see 30). A Significant Data Fiduciary must appoint a DPO based in India
+who is the point of contact for grievances (s.10(2)(a)). The grievance mechanism itself (s.8(10), s.13) and the
+published means, identifier and grievance period (r.14) belong to 31.
+What the control means in the app: anyone, signed in or not, can find the contact from every page. Every message
+the product sends in reply to a rights request or grievance, including refusals and errors, carries the same
+contact, read from one source.
 
 ## Decide before building
 
-Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md` under "Decisions".
-- Who is the contact — a DPO (only if the organisation is a Significant Data Fiduciary or chooses one) or a grievance officer. The organisation decides; never invent a name.
-- Single contact vs per tenant/client company — Default: one fiduciary-level contact; per-tenant only if each tenant is a separate fiduciary.
-- Contact fields — business email is the minimum. Default: role title + name + business email + response period. Never a personal phone/email.
-- Where it appears — Default: footer or "Privacy / Grievance" link on every page (including login), the privacy notice, and every rights response.
-- Grievance response period — organisation's SOP value, ≤ 90 days.
+Ask the user; do not guess. Record the answers in `.dpdp-kit/project-bindings.md` under "Decisions".
+- **D1 Who is the contact** — options: DPO / grievance officer / privacy team role. Default: a DPO if the organisation is a Significant Data Fiduciary (then based in India, s.10(2)(a)), otherwise a named role. The organisation decides; never invent a person: `TBD — owner`.
+- **D2 One contact or per tenant** — options: one fiduciary-level contact / per tenant. Default: one, because per-tenant only makes sense when each tenant is a separate fiduciary.
+- **D3 Fields** — options: role + email / role + name + email + phone + postal address. Default: role, name, business email and postal address, because email alone fails people without email access.
+- **D4 Where it appears** — Default: footer link "Privacy and grievance contact" on every page including sign-in, the privacy notice, the in-app privacy page and every template in `rightsResponseTemplates`.
 
 ## Rules
 
-- The contact is visible without signing in (login page, footer or public privacy page). — why: people who cannot sign in still need it, and r.9 says "prominently".
-- Content comes from ONE configurable source (`contactSource`: CMS, config table or settings), not hardcoded per page. — why: officers change; stale contacts on some pages are a common audit finding.
-- If the source is empty, show a fallback (fiduciary-level contact) and log a warning; never render an empty section. — why: an empty "DPO Contacts" block is the same as none.
-- Every rights response (`rightsResponseTemplates`: consent withdrawal, correction, erasure, export, grievance acknowledgement emails and screens) includes the contact. — why: r.9 second limb.
-- Publish the grievance response period next to the contact.
-- Use a role mailbox (e.g. `dpo@`, `grievance@`), not an individual's address. — why: continuity, and the officer's personal data is minimised.
-- Render contact text as plain text; links only `mailto:` / `https:` (security-rules 03 XSS href).
-- If a contact form is offered, it creates a tracked entry in `requestRegister` (type Grievance) with an acknowledgement that repeats the contact and period.
-- Grievance form inputs are bounded and validated (security-rules 21) and rate-limited (control 12).
+- The contact is reachable from every public page, including sign-in, without signing in. (r.9)
+- The contact is shown inside the app on the privacy or profile page. (r.9)
+- All pages and messages read the contact from `contactSource`; no page or template hard-codes it. (policy)
+- If `contactSource` is empty or invalid, the fiduciary-level fallback is shown and `eventLogger` records a warning; an empty block never renders. (r.9; policy)
+- Every reply to a rights request or grievance carries the contact, whatever the outcome: accepted, completed, refused, needs more information, or failed. (r.9)
+- The breach notice in 30 reads the contact from the same `contactSource`. (r.7(1)(e))
+- The contact is a role mailbox or role phone, not a person's private address or number. (policy)
+- If the organisation is a Significant Data Fiduciary, the published contact is its DPO, who is based in India. (s.10(2)(a))
+- Contact text renders as plain text; links are only `mailto:`, `tel:` or `https:`. (OWASP)
+- The contact block sits beside the link to the rights and grievance desk. (see 31)
 
 ## Implementation steps
 
-1. Settle the decisions; get the actual contact details from the organisation.
-2. Add or reuse `contactSource` with fields: role, name, email, phone (optional), address (optional), responsePeriodDays.
-3. Render a shared contact component on `contactDisplayPages` (public footer/privacy page, login page, profile/privacy area).
-4. Add the contact block to every template in `rightsResponseTemplates`.
-5. If `grievanceChannel` is a form, connect it to `requestRegister`.
-6. Write the checks under Verify.
+1. Settle D1–D4 and get the real details from the organisation.
+2. Create `contactSource` (config table, CMS entry or settings) with role, name, email, phone, address, isDpo.
+3. Build one contact component and place it on every page in `contactDisplayPages`.
+4. Add the contact block to every template in `rightsResponseTemplates`, including refusal and error templates.
+5. Wire the empty-source fallback and the `eventLogger` warning.
+6. Write the tests under Verify.
 
 ## Correct pattern
 
-```tsx
-// one source, one component, used everywhere; fallback instead of an empty block
-const contact = useGrievanceContact();            // from CMS/config, cached
-return (
-  <section aria-label="Grievance contact">
-    <h2>{contact.role}</h2>
-    <p>{contact.name} · <a href={`mailto:${contact.email}`}>{contact.email}</a></p>
-    <p>We respond within {contact.responsePeriodDays} days.</p>
-  </section>
-);
+```typescript
+// Illustrative TypeScript: adapt to the host stack using the bindings.
+const SAFE_SCHEMES = ["mailto:", "tel:", "https:"];
+
+async function loadContact(): Promise<Contact> {
+  const c = await contactSource.current();
+  if (c?.email) return c;
+  eventLogger.warn("contactSource empty or invalid; fallback shown");  // operational, not an audit event
+  return contactSource.fallback();                        // fiduciary-level contact, never empty
+}
+
+function contactLink(href: string): string | null {
+  return SAFE_SCHEMES.some((s) => href.startsWith(s)) ? href : null;
+}
+
+async function renderRightsReply(kind: RightsReplyKind, outcome: ReplyOutcome, body: string) {
+  const contact = await loadContact();
+  return rightsResponseTemplates.render(kind, { outcome, body, contact });  // every outcome
+}
 ```
 
 ## Bad pattern
 
-```tsx
-{config?.dpoContacts && <DpoSection data={config.dpoContacts} />}   // BAD: silently absent when unset
-<a href={contact.website}>Contact</a>                               // BAD: unvalidated href
-"Write to rahul.k@gmail.com"                                         // BAD: personal, hardcoded address
+```typescript
+{settings.dpo && <DpoSection dpo={settings.dpo} />}           // BAD: silently absent when unset
+<a href={contact.website}>Contact us</a>                      // BAD: unvalidated href (javascript:)
+if (outcome === "refused") return renderPlain(reason);          // BAD: refusals skip the contact
 ```
 
 ## Verify
 
-- [ ] Contact and response period are visible on a public page without signing in.
-- [ ] Contact is visible inside the app (profile/privacy area).
-- [ ] Every rights response template renders the contact (snapshot or template test).
-- [ ] Empty source → fallback contact shown, warning logged.
-- [ ] Response period shown is ≤ 90 days and matches the SOP.
+- [ ] Signed out, open the home, sign-in and privacy pages: the contact link is visible on each.
+- [ ] Signed in, the privacy or profile page shows the contact.
+- [ ] Grep pages and templates for the contact email literal: only `contactSource` holds it.
+- [ ] Empty `contactSource` → fallback rendered and an `eventLogger` warning logged.
+- [ ] Template test renders every kind × outcome (including refused and failed): each output contains the contact.
+- [ ] The breach-notice template from 30 renders the same contact.
+- [ ] The configured email is a role mailbox (review against D3).
+- [ ] If the organisation is a Significant Data Fiduciary, `contactSource` has `isDpo` set and names the India-based DPO.
+- [ ] A contact link set to `javascript:alert(1)` renders as plain text, not a link.
+- [ ] The contact block links to the desk from 31.
 
 ## Evidence for audit
 
-- Screenshots: public page, login page, in-app page, one rights-response email.
-- The configured contact record (CMS/config export) with date.
-- The grievance SOP showing the response period.
+- Screenshots: a public page, the sign-in page, the in-app privacy page, a refusal email.
+- Export of the `contactSource` record with its last-changed date.
+- The template test run.

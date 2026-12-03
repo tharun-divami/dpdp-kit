@@ -1,24 +1,25 @@
 # Control NN: <Control name> (<one-phrase plain meaning>)
 
-**DPDP:** <official Act section / DPDP Rules 2025 rule — not client summaries>
+**DPDP:** <Act s.N(x); Rules r.N(x). Official text only, see `../reference/dpdp-law.md`>
+**Also:** <other law or standard, labelled, e.g. "CERT-In Directions 2022; OWASP ASVS 5.0 V3". Delete if none.>
 **Type:** Feature | Infra | Process
-**Bindings:** `<bindingName>`, ...  (resolved in `.dpdp-kit/project-bindings.md`)
-**Related controls:** <NN name, ...>
+**Applies when:** <"Always" or the condition, e.g. "the product can have users under 18">
+**Bindings:** `<bindingName>`, ... (resolved in `.dpdp-kit/project-bindings.md`; shared names in `../reference/conventions.md`)
+**Related controls:** <NN Name, NN Name>
 
 ## Requirement
 
-What the law asks: <quote or paraphrase the official text>
+What the law asks: <short quote or paraphrase of the official text, with section and rule numbers>
 What the control means in the app: <2-3 lines; what must be true for a user or an auditor>
 
 ## Decide before building
 
-Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md` under "Decisions".
-- <open choice> — options: <a> / <b>. Default if the team has no preference: <a>, because <reason>.
+Ask the user; do not guess. Record the answers in `.dpdp-kit/project-bindings.md` under "Decisions".
+- **D1 <topic>** — options: <a> / <b>. Default: <a>, because <reason>. <Legal values: `TBD — <owner>`.>
 
 ## Rules
 
-- <MUST / NEVER statement, one per line, testable.> — why: <half a line, only if not obvious>
-- <Link to security-kit where relevant, e.g. "SQL: security-rules 07".>
+- <MUST / MUST NOT statement, one per line, testable.> (<source tag: s.N / r.N / CERT-In / standard / policy>)
 
 ## Implementation steps
 
@@ -28,13 +29,13 @@ Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md`
 ## Correct pattern
 
 ```typescript
-// shortest code that shows the rules applied
+// Illustrative TypeScript: adapt to the host stack using the bindings.
 ```
 
 ## Bad pattern
 
 ```typescript
-// the mistake people actually make, with a BAD: comment
+// The mistake people actually make, with a BAD: comment.
 ```
 
 <!-- Type = Infra or Process: keep Deliverable, delete the two pattern sections. -->
@@ -48,8 +49,8 @@ What to produce and where: <CI job / config snippet / document skeleton with hea
 
 ## Verify
 
-- [ ] <check that proves a rule; one per line>
+- [ ] <check that proves a Rule; every Rule has at least one>
 
 ## Evidence for audit
 
-- <artifact an auditor can be handed: screenshot, sample file, register row, CI run, signed doc>
+- <artifact an auditor can be handed: screenshot, sample record, register row, CI run, signed doc>

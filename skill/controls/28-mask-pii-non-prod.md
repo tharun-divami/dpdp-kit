@@ -1,70 +1,93 @@
-# Control 28: Mask PII (no production personal data in UAT / test)
+# Control 28: Mask PII Outside Production (no real personal data in dev, test, UAT or demo)
 
-**DPDP:** DPDP Rules 2025 r.6(1)(a) "obfuscation, masking or the use of virtual tokens" and r.6(1)(g). Client sheet title: "No Prod Data in UAT".
+**DPDP:** Act s.8(5); Rules r.6(1)(a) "obfuscation, masking", r.6(1)(b), r.6(1)(g)
+**Also:** NIST SP 800-188 (de-identification); ISO/IEC 20889; OWASP ASVS 5.0 V14 (data protection)
 **Type:** Process (data handling for non-production environments)
-**Bindings:** `nonProdEnvironments`, `piiFieldList`, `maskingTool`, `seedDataSource`, `refreshProcedure`
-**Related controls:** 24 Security UAT, 27 Data flow map; runtime masking in API responses/UI is a separate concern (r.6(1)(a)), not this control
+**Applies when:** Always.
+**Bindings:** `nonProdEnvironments`, `dataInventory`, `maskingTool`, `seedDataSource`, `refreshProcedure`, `piiScanner`, `secretStore`
+**Related controls:** 23 Vulnerability scans, 24 Security UAT, 26 Secrets, 27 Data-flow map. On-screen masking for users is not this control (see 05).
 
 ## Requirement
 
-What the law asks: secure personal data through encryption, obfuscation or masking (r.6(1)(a)).
-What the control means in the app: dev, QA, UAT, demo and pre-prod environments contain no real personal data.
-They use synthetic data, or a copy of production that has been irreversibly masked BEFORE it leaves the
-production boundary. Note: this control is about test environments. Masking data on screen for users is not it.
+What the law asks: "reasonable security safeguards to prevent personal data breach" (s.8(5)), including "securing of
+personal data through encryption, obfuscation, masking" (r.6(1)(a)), access control (r.6(1)(b)) and effective
+organisational measures (r.6(1)(g)).
+What the control means in the app: dev, QA, UAT, demo and pre-prod hold no real personal data. They use synthetic
+data, or a copy of production that was irreversibly masked inside the production boundary before it moved. An
+environment that must hold real data is treated as production for every control.
 
 ## Decide before building
 
-Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md` under "Decisions".
-- Synthetic vs masked copy — Default: synthetic seed data for dev/QA; masked prod copy only for pre-prod performance/migration testing.
-- Which environments may receive a masked copy, and who approves a refresh — Default: pre-prod only, approved by the data owner.
-- Pre-prod with real data (e.g. client acceptance on live-like data) — if the business requires it, treat that environment as production for every control and record the exception.
+Ask the user; do not guess. Record the answers in `.dpdp-kit/project-bindings.md` under "Decisions".
+- **D1 Synthetic or masked copy** — Default: synthetic seed data (`seedDataSource`) for dev and QA; a masked copy only for pre-prod performance or migration tests, because synthetic data cannot leak anyone.
+- **D2 Who approves a masked refresh** — Default: the data owner, per refresh; pre-prod only.
+- **D3 Real data in a non-prod environment** — options: never / allowed as a recorded exception. Default: never; if the business insists (for example client acceptance on live data), that environment gets production access control, logging and retention, and the exception is recorded with an owner and end date.
+- **D4 Sample size for checks** — Default: 20 random rows per personal-data table per refresh (policy).
 
 ## Rules
 
-- NEVER restore a raw production dump into a non-production environment. — why: non-prod has weaker access control, logging and more people.
-- Masking runs inside the production boundary; only the masked output is moved. — why: masking after the copy means real data already left.
-- Mask every field in `piiFieldList` (from the data-flow map, control 27): names, emails, phones, DOB, government IDs, addresses, bank details, health/claim data, free-text notes, uploaded documents.
-- Masking is irreversible (no reversible encoding) and keeps format and referential integrity (same input → same masked value across tables, valid email/phone format). — why: tests still need joins and validators to pass.
-- Free text and files are replaced, not partially masked. — why: names and diagnoses hide inside notes and PDFs.
-- Encrypted PII columns: re-encrypt masked values with a non-prod key; never share production encryption keys with non-prod.
-- Non-prod integrations point to vendor sandboxes; no real emails/SMS to real people (allow-list or sink).
-- Non-prod logs, backups and analytics follow the same rule.
-- Each refresh is recorded: date, source, masking version, approver, row counts, verification sample.
+- A raw production dump or snapshot is never restored into a non-production environment. (r.6(1)(a))
+- Masking runs inside the production boundary; only the masked output leaves it. (r.6(1)(a))
+- The unmasked working copy inside production is deleted as soon as masking finishes. (s.8(5))
+- Every personal-data field listed in `dataInventory` (27) is masked: names, emails, phones, dates of birth, government IDs, addresses, bank details, health data, free text, uploaded files. (r.6(1)(a))
+- Masking is irreversible: deterministic values use a keyed HMAC whose key is generated per run and thrown away; never a plain hash, base64 or reversible encryption. (NIST SP 800-188)
+- Masked values keep format and referential integrity (same input → same output across tables, valid email and phone formats). (policy)
+- Quasi-identifiers are generalised (birth date to year, pin code to district) so rows cannot be re-linked. (NIST SP 800-188)
+- Free text and uploaded files are replaced with placeholders, not partly masked. (r.6(1)(a))
+- Non-production uses its own encryption keys and secrets; production keys never leave production. (see 26)
+- Non-production integrations point at vendor sandboxes; mail and SMS go to a sink or an allow-list of test addresses. (s.8(5))
+- Non-production logs, backups, analytics and test fixtures follow the same rules; no real data in fixtures, screenshots or bug reports. (r.6(1)(g))
+- `piiScanner` runs after every refresh and weekly, looking for real-looking IDs, phone numbers and email domains. (policy)
+- Each refresh is recorded: date, source, masking version, approver, row counts, sample check result. (policy)
 
 ## Implementation steps
 
-1. List `nonProdEnvironments` and how each was populated; check DB names, refresh scripts, and backups.
-2. Build `piiFieldList` from control 27.
-3. Choose and configure `maskingTool` (SQL masking script, pg_anonymizer, Tonic, custom job) or `seedDataSource` (factories/fixtures).
-4. Write `refreshProcedure` and run it once; verify with samples.
-5. Point integrations to sandboxes; set outbound email/SMS allow-lists.
+1. List `nonProdEnvironments` and how each was filled; check DB names, refresh scripts, buckets and backups.
+2. Take the field list from `dataInventory` (27); mark fields needing format-preserving masking.
+3. Settle D1–D4. Build `seedDataSource` (factories) for dev and QA.
+4. Configure `maskingTool` (SQL job, PostgreSQL Anonymizer, a commercial tool) to run inside production.
+5. Write `refreshProcedure`: snapshot → mask → delete unmasked copy → move → re-encrypt with non-prod keys from `secretStore` → scan → record.
+6. Point integrations at sandboxes; set the mail and SMS sink; schedule `piiScanner`.
 
 ## Deliverable
 
 ```sql
--- masking step (shape) — runs on a prod snapshot INSIDE prod account; deterministic, format-preserving
-UPDATE employee SET
-  full_name = 'Employee ' || id,
-  email     = 'user' || id || '@example.test',
+-- PostgreSQL (shape): runs on a restored snapshot INSIDE production. :mask_key is random per run, never stored.
+CREATE EXTENSION IF NOT EXISTS pgcrypto;
+UPDATE users SET
+  full_name = 'User ' || id,
+  email     = 'u' || left(encode(hmac(lower(email), :'mask_key', 'sha256'), 'hex'), 16) || '@example.test',
   phone     = '9' || lpad((id % 1000000000)::text, 9, '0'),
-  dob       = date '1990-01-01' + (id % 9000);
-UPDATE claim SET notes = NULL, diagnosis = 'MASKED';
+  dob       = make_date(extract(year FROM dob)::int, 1, 1),        -- generalise to year
+  gov_id    = NULL,
+  pincode   = left(pincode, 3) || '000';
+UPDATE tickets SET body = '[masked text]';
+UPDATE documents SET storage_key = 'placeholders/sample.pdf';        -- files replaced, not copied
 ```
 
 ```markdown
-# Non-prod data refresh record
-Date · Source snapshot · Masking script version · Approver · Tables/rows · Sample check (10 rows, no real values) · Done by
+# Non-production data refresh record
+| Date | Source snapshot | Masking version | Approver | Tables / rows | Unmasked copy deleted at | Scan result | Sample check (20 rows) | Done by |
 ```
 
 ## Verify
 
-- [ ] Sample 20 random rows per PII table in each non-prod env: no real-looking personal data.
-- [ ] No non-prod environment has production encryption keys or credentials.
-- [ ] Non-prod email/SMS go to a sink or allow-list only.
-- [ ] Every refresh has a record with approver.
+- [ ] Refresh scripts contain no restore of a raw production snapshot into a non-prod account.
+- [ ] The masking job's run location is the production account; the refresh record shows the unmasked copy deleted.
+- [ ] Sample 20 rows per personal-data table in each environment: no real-looking values.
+- [ ] Every field marked personal in `dataInventory` is covered by the masking config.
+- [ ] Grep the masking script: no `md5(`, `sha256(` without key, `encode(...,'base64')` or reversible encryption.
+- [ ] Join tests and form validators pass on masked data.
+- [ ] Birth dates are year-only and pin codes are truncated in masked data.
+- [ ] Open 5 random uploaded files in non-prod: all are placeholders.
+- [ ] Non-prod key ids and secret hashes differ from production.
+- [ ] Trigger a password-reset email in non-prod: it lands in the sink.
+- [ ] Grep test fixtures for real email domains, 10-digit mobiles and 12-digit ID numbers: none.
+- [ ] The latest `piiScanner` run is within a week with zero hits, or each hit has a ticket.
+- [ ] Every refresh in the last year has a complete record with an approver.
 
 ## Evidence for audit
 
-- Masking script/tool config with version.
-- Refresh records with sample checks.
-- Statement of which environments hold synthetic vs masked data.
+- Masking config with version; the list of environments and whether each holds synthetic or masked data.
+- Refresh records with scan and sample results.
+- `piiScanner` reports.

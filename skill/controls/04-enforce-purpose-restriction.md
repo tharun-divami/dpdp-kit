@@ -1,243 +1,137 @@
-# Control 04: Enforce Business Logic to Restrict Purpose (use personal data only for the purpose it was collected for, and make the software refuse anything else)
+# Control 04: Enforce Purpose Restriction (use personal data only for a registered purpose on a recorded ground, and make the server refuse anything else)
 
-**DPDP:** Digital Personal Data Protection Act 2023, Section 2(za) (specified purpose), Section 4 (grounds for processing), Section 5 (notice), Section 6 (consent and its withdrawal), Section 7 (certain legitimate uses), Section 8(1), 8(2), 8(7) and 8(8) (responsibility, processors, erasure when the purpose ends), and Section 8(5) with the Schedule (item 1) for security safeguards. DPDP Rules 2025 (G.S.R. 846(E), 13 Nov 2025), Rule 6(1)(b), 6(1)(c), 6(1)(e), Rule 8(3), and commencement under Rule 1(2)–(4). **Read status:** the rows for Section 8(5), Rule 6, Rule 8(3) and commencement were verified by Leela on 2026-11-27 (Auto Logout notes). The rows for Sections 2(za) and 4–8 were read from a Gazette PDF on a secondary host (prsindia.org) and **Leela is to verify them in a browser**. The Rules on notice, consent managers and the period under Section 8(8) were not opened (**TO VERIFY**).
+**DPDP:** Act s.2(za), s.4, s.6(1), s.7, s.8(2), s.8(7), s.8(8); Rules r.6(1)(c), r.8(1) and Third Schedule.
+**Also:** OWASP ASVS 5.0 V2 (business logic) and V8 (authorisation).
 **Type:** Feature
-**Bindings:** `purposeRegister`, `flowPurposeMap`, `purposeCheck`, `consentStore`, `noticeRegistry`, `messageClassifier`, `recipientRegistry`, `reasonRecorder`, `withdrawalPropagator`, `eventLogger`, `alertSink`, `clockSource` (names proposed here; resolve them in `.dpdp-kit/project-bindings.md`)
-**Related controls:** 05 Remove Unnecessary Fields, 07 Implement Role-Based Access, 08 Unique IDs Only, 12 Enable Rate Limits, 13 Enable CRUD Logs, 14 Track Failed Attempts, 15 Retain Logs for 12 Months, 17 Enable Delete Pipeline, 18 Allow User Corrections (numbers as assigned by the lead)
-
-Research basis: `04-research-notes.md` in this folder. The "R-" numbers after each rule point into it. The "D" numbers point into "Decide before building". A rule marked "legal basis TO VERIFY" depends on law that has not been confirmed in the official text.
-
-**Plain statement:** no security standard read for this control (ASVS, OWASP API Top 10, WSTG, CWE) contains a requirement to use data only for a stated purpose (R-62). The purpose rule rests on the law (R-01 to R-17), NIST SP 800-53 PT-2 and PT-3, the NIST Privacy Framework and the OECD principles. The security standards supply the technical checks that make the rule hold (trusted-layer enforcement, flow order, limits, access rules).
+**Applies when:** Always
+**Bindings:** `purposeRegister`, `flowPurposeMap`, `purposeCheck`, `consentStore`, `objectionRegister`, `subjectProfile`, `disclosureLog`, `recipientRegister`, `processorNotifier`, `authorizationGuard`, `erasureQueue`, `auditRecorder`, `alertSink`, `clockSource` (resolved in `.dpdp-kit/project-bindings.md`; shared names in `../reference/conventions.md`)
+**Related controls:** 01 Privacy Notice, 02 Capture Consent, 03 Consent Withdrawal, 05 Remove Unnecessary Fields, 07 Role-Based Access, 13 CRUD Logs, 17 Delete Pipeline, 27 Data Flows, 32 Children's Data
 
 ## Requirement
 
-What the law asks: A Data Fiduciary may process personal data only for a lawful purpose, on consent or on one of the listed legitimate uses (Act s.4(1)). The notice that comes with a consent request states the data and the purpose (s.5(1)), and the "specified purpose" is the one in that notice (s.2(za)). Consent must be specific, for the specified purpose, and limited to the data necessary for it (s.6(1)). A person may withdraw consent, after which the fiduciary and its processors stop processing unless the law says otherwise (s.6(4)–(6)). Data is erased when consent is withdrawn or when it is reasonable to assume the purpose is no longer served, unless a law requires keeping it (s.8(7)), and the Rules set a period after which a purpose is deemed ended (s.8(8)). The fiduciary is responsible for its processors and must prove notice and consent (s.8(1), s.8(2), s.6(10)). It must also keep reasonable security safeguards, which include access control and logs (s.8(5), Rule 6(1)(b), (c), (e)). Legal basis for every sentence in this paragraph beyond s.8(5) and Rule 6 and Rule 8(3): TO VERIFY.
-
-What the control means in the app: Every kind of personal data has a written purpose in a register that the code reads. Every flow that reads, sends, exports or shares personal data declares its purpose, and a shared check in the trusted server layer refuses the flow when the purpose does not match the data, the person's consent or the role. Consent and notice are recorded per purpose with evidence. Withdrawal reaches every flow that depends on it, including processors. A new use of existing data is reviewed before release. An auditor can pick any flow, find its purpose in the register, see the check in the code, and see a log of refusals.
+What the law asks: personal data may be processed only for a lawful purpose, on consent or for a legitimate use (s.4). The "specified purpose" is the one in the notice (s.2(za)), and consent is limited to it (s.6(1)). Legitimate uses are listed in s.7; under s.7(a) data the person "voluntarily provided" may be used for that purpose until she indicates she does not consent, and then processing stops (Illustration II). Processors act only under a valid contract (s.8(2)). Data is erased when the purpose is no longer served unless a law requires keeping it (s.8(7)). A fixed "deemed ended" period exists only for the Third Schedule classes: e-commerce entities with at least 2 crore users in India, online gaming intermediaries with at least 50 lakh, and social media intermediaries with at least 2 crore (s.8(8), r.8(1)).
+What the control means in the app: a purpose register, read by code, records each purpose with its data, ground and recipients. Every flow that touches personal data declares its purpose, and one server-side check refuses a use whose purpose, ground, role or recipient does not match. People can object to s.7(a) uses.
 
 ## Decide before building
 
-Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md` under "Decisions". The sources disagree or say nothing on these points (research notes, section 15). The defaults are proposals, not decisions.
-
-- **D1 What counts as one purpose** (J-01; R-06, R-62). Options: broad, such as "insurance administration" / per service, such as enrolment, claims, notifications / per data use, one per flow. Default if the team has no preference: per service, with a list of data uses under each, because the Act asks for "specific" and a broad purpose cannot be enforced while a per-flow purpose is expensive to keep current.
-- **D2 Form of the purpose register** (J-02; Task 12 R-30, R-31). Options: a controlled document / a configuration table that code reads / both, with the document generated from the table. Default if the team has no preference: both, generated from one source, because NIST asks to document purposes and track them with automation and two hand-kept copies drift.
-- **D3 Sharing as its own purpose** (J-03; R-04, R-14). Options: part of the main purpose / listed per recipient inside the main purpose / separate purpose with separate consent. Default if the team has no preference: listed per recipient inside the main purpose, with each recipient's data and reason written down, because the notice must state the purpose and the fiduciary answers for processors. **Legal question for the lead, TO VERIFY.**
-- **D4 Consent or legitimate use for each flow** (J-04; R-11, R-12). Options: legitimate use for core service flows and consent for optional ones / consent for everything / legitimate use for as much as the law allows. Default if the team has no preference: refer the question to the lead and counsel and record the ground per purpose in the register, because whether employer-sponsored insurance falls under Section 7(a) or 7(i) is a legal judgement. **Legal, TO VERIFY.**
-- **D5 What counts as a compatible new use** (J-05; R-44, Task 12 R-30). Options: only uses named in the register / uses the person would reasonably expect, approved case by case / any use with fresh consent. Default if the team has no preference: only uses named in the register, with additions through the review in D16, because the sources say "compatible" without defining it and the Act wording on new purposes was not found.
-- **D6 Reuse for analytics, AI training or product improvement** (J-06; R-38, R-47, Task 12 R-27). Options: not allowed / allowed only on de-identified data / allowed with separate consent. Default if the team has no preference: not allowed until the lead decides, because no Indian rule was read and every external processor is a further recipient.
-- **D7 Reason for staff reveals and reports** (J-07; R-28, R-77; RBAC R-03, R-08). Options: none / free-text reason that is logged / a choice from the purpose list that is checked against the role. Default if the team has no preference: a choice from the purpose list, logged, because free text cannot be checked and no source requires a reason field.
-- **D8 What withdrawal must stop** (J-08; R-09, R-16). Options: messages only / messages and optional sharing / all optional processing and sharing, with erasure under the delete control. Default if the team has no preference: all optional processing and sharing, with core service data governed by D4, because the Act says processing stops after withdrawal unless the law says otherwise.
-- **D9 Where the check lives and what it does when it cannot decide** (J-09; R-53, RBAC R-46). Options: one shared check that fails closed / one shared check that fails open with an alert / a check inside each flow. Default if the team has no preference: one shared check that fails closed for optional uses and for any use that sends data outside the organisation, and fails open with an alert for core service flows, because the cost of an outage differs by flow and the sources prefer deny by default.
-- **D10 Purpose tags on data** (J-10; R-30, R-36). Options: register and code constants only / tags stored with the data / both. Default if the team has no preference: register and code constants first, tags on the fields that leave the organisation, because tags are voluntary in the sources and costly to retrofit.
-- **D11 Default for an unclassified flow or event** (J-11; Task 12 R-29, RBAC R-46). Options: block until classified / allow and alert / allow as today. Default if the team has no preference: block until classified, with a short written exception route (D17), because deny by default is the stated pattern.
-- **D12 Form of consent and notice evidence** (J-12; R-10). Options: append-only rows for every state, including notice acceptance and its withdrawal / append-only for optional consents only. Default if the team has no preference: append-only for every state, because the fiduciary carries the proof and an overwritten state cannot show history.
-- **D13 What forces new acceptance of a changed notice** (J-13; R-04). Options: any wording change / a version change only / a change of purpose only. Default if the team has no preference: a change of purpose, recipient or data, decided in the review in D16, because wording fixes should not re-prompt everyone. **Rules on re-notice TO VERIFY.**
-- **D14 Essential versus consent-based messages** (J-14; R-11, R-34). Options: essential only for security and policy-critical messages / also for claim and enrolment status / none essential. Default if the team has no preference: essential only for security and policy-critical messages; status messages are consent-based unless the lead rules otherwise, because whether they fall under a legitimate use is a legal question. **Legal, TO VERIFY.**
-- **D15 Processors and sub-processors** (J-15; R-14, R-40). Options: name each in the notice / name categories / contract only. Default if the team has no preference: name each in the register and the recipient list shown to the person, because the Act makes the fiduciary responsible and the person asks "who has my data". Rules on disclosure content TO VERIFY.
-- **D16 Review of a new use** (R-27, R-44, R-66, R-76). Options: a purpose review as part of each release / a periodic review / only on request. Default if the team has no preference: a purpose review in every release that adds a new read, send, export or share of personal data, because function creep happens one release at a time.
-- **D17 Exceptions** (no source). Options: no exceptions / a written, time-limited exception approved by the security owner and kept in a register / team lead approval. Default if the team has no preference: the written, time-limited exception, because an auditor will ask who allowed a use outside the register.
-- **D18 Boundary with other controls** (J-16, J-17, J-18). Options: this control owns purpose rules and links to the field, role, log, erasure and correction controls, which keep their own numbers / each control keeps its own purpose rules. Also decide the prescribed period for a deemed end of purpose (use the Rules' period once read, otherwise an internal period) and the target ASVS level for the business-logic rows (L1 / L2 / L3). Default if the team has no preference: the first for the boundary, the Rules' period once read, and L2 for the level, because every rule should have one owner and most business-logic rows are L2.
+Ask the user; do not guess. Record the answers in `.dpdp-kit/project-bindings.md` under "Decisions".
+- **D1 Grain of a purpose** — options: broad ("account administration") / per service (sign-up, orders, support, marketing) / per flow. Default: per service, with data uses listed under each, because broad purposes cannot be enforced and per-flow ones are costly to keep current.
+- **D2 Ground per purpose** — options: consent (s.6) / a named s.7 clause (for example s.7(a) or s.7(i) employment). There is no general "legal obligation" or "legitimate interest" ground; s.7(d) covers only disclosure to the State. Default: none; each ground is `TBD — owner` (legal), because choosing a ground is a legal judgement.
+- **D3 When the check cannot decide** — options: fail closed everywhere / fail closed for consent-based and outbound uses, open with an alert for core service flows. Default: the second, because outage cost differs by flow.
+- **D4 Unclassified flow** — options: block / allow and alert. Default: block, because deny by default is the safer pattern (OWASP).
+- **D5 Analytics, AI and model training** — options: not allowed / de-identified data only / its own purpose and ground. Default: its own registered purpose and ground, with the provider in `recipientRegister`, because it is a new use and often a new processor.
+- **D6 Reason for staff reports and reveals** — options: none / a purpose chosen from the register and checked against the role. Default: a purpose from the register, because free text cannot be checked.
+- **D7 Objection to s.7(a)** — options: per purpose / one "stop using my data" switch. Default: per purpose, shown in the same privacy settings as consents, because s.7(a) is purpose-specific.
 
 ## Rules
 
-**Purpose register**
-- Every kind of personal data MUST have at least one written purpose. (R-01, R-06, R-30, R-36; legal basis TO VERIFY)
-- Each purpose MUST name the data it needs, the recipients, the legal ground and an owner. (R-04, R-06, R-11, R-12, R-26; see D1, D3, D4)
-- Purpose names used in code, notices and consent screens MUST be the same identifiers. (R-30, R-36, R-41; see D2)
-- A new use of existing data MUST go through the review in D16 before release. (R-27, R-44, R-66, R-76)
+**Register**
+- Each purpose MUST be in `purposeRegister` with id, plain description, `ground` (consent or an s.7 clause), `kind`, data classes, allowed recipients, `exemption` (a Fourth Schedule item if claimed, see 32) and owner. (s.4)
+- The ground MUST be the one recorded under D2; code MUST NOT assume a ground. (s.4)
+- The same purpose id MUST be used in the notice (01), consent items (02) and `flowPurposeMap`. (s.2(za))
+- A new use of existing data MUST be added to the register and reviewed before release. (s.6(1))
 
-**Notice and consent**
-- The notice shown with a consent request MUST state the data, the purpose and how to withdraw. (R-04; legal basis TO VERIFY)
-- A consent MUST be recorded per purpose with the notice version, time, channel and outcome, and a recorded state MUST NEVER be overwritten. (R-10, R-32; see D12)
-- A consent request MUST NEVER be bundled with a term that infringes the law. (R-07; legal basis TO VERIFY)
-- Withdrawal MUST be as easy as giving consent. (R-09; legal basis TO VERIFY)
-- A changed notice MUST trigger the action chosen in D13. (R-04, R-32)
+**Check at use**
+- Every flow that reads, sends, exports or shares personal data MUST declare one purpose in `flowPurposeMap`. (s.4)
+- `purposeCheck` MUST run on the server before the use and compare the flow's purpose with the data classes, the ground and the actor's role. (s.4)
+- A consent-based purpose MUST require a current grant from `consentStore.hasConsent(subjectId, purposeId, channel?)` (02); an s.7(a) purpose MUST require no objection on record. (s.6(1), s.7(a))
+- An unclassified flow MUST follow D4. (OWASP ASVS 5.0 V2)
+- If the register or consent data cannot be read, the flow MUST follow D3 and raise an alert. (policy)
+- Data MUST go only to recipients allowed by the purpose and listed in `recipientRegister`, with a contract reference (see 27). (s.8(2))
+- Each disclosure to a recipient MUST write a `disclosureLog.record(row)` at sharing time, with `lawfulRequest` and `suppressed` set (19 reads it). (s.11(1)(b), s.11(2), r.23(2))
+- Personal data MUST NOT be sent to an analytics or AI service unless D5 registered it. (s.4)
+- Staff reports, exports and reveals MUST be tied to a purpose permitted for the role, as decided in D6 (see 07). (s.4)
+- For a person with `subjectProfile.isChild`, a purpose of `kind` tracking, profiling or advertising MUST be refused unless its `exemption` records a Fourth Schedule item (see 32). (s.9(3), r.12)
 
-**Checks in business flows**
-- Every flow that reads, sends, exports or shares personal data MUST declare its purpose in the flow map. (R-30, R-51, R-74)
-- The purpose check MUST run in the trusted server layer before the use, and the client MUST NEVER decide it. (R-53, R-09 of RBAC)
-- The check MUST compare the flow's purpose with the purposes recorded for the data, the person and the role, and MUST refuse on a mismatch. (R-28, R-30, R-56)
-- When the register, the consent data or the check cannot be read, the system MUST follow the decision in D9 and MUST raise an alert. (R-52; see D9)
-- A flow or event with no purpose classification MUST follow the decision in D11. (Task 12 R-29; see D11)
-- The order and state of a business flow MUST be enforced on the server. (R-55, R-70, R-74)
-- Each flow's purpose check MUST be covered by tests that show allowed and refused cases. (R-37, R-73, R-74)
+**Legitimate use (s.7)**
+- The person MUST be able to object to each s.7(a) purpose; doing so MUST be as easy as withdrawing a consent. (s.7(a); policy)
+- Each objection MUST be audited as `objection.received`; the purpose MUST then stop at next use and processors MUST be told through `processorNotifier`, as in 03. (s.7(a))
+- Uses under s.7(b)–(i) MUST name the clause and the law, order or duty that supports them; s.7(d) MUST be used only for a disclosure to the State. (s.7)
 
-**Messaging**
-- Each message type MUST be classified as essential or consent-based, and no message type MAY be sent unclassified. (R-34; see D11, D14)
-- A consent-based message MUST NEVER be sent without a current grant for that category and channel. (R-09, R-34)
-- Any generic or untyped send route MUST apply the same classification and checks, or MUST be removed or limited to named callers. (R-79, R-56)
-- Copies of messages to other recipients MUST have a documented purpose and MUST be disclosed to the person. (R-04, R-14)
+**End of purpose**
+- When a purpose is served or objected to, its `purposeRegister.classesOnlyFor(subjectId, purposeId)` MUST be sent to `erasureQueue`; 17 applies the r.8(3) one-year floor. (s.8(7))
+- Inactivity erasure with the 48-hour warning MUST be built only by Third Schedule entities (see 17); others set their own end-of-purpose rule, `TBD — owner`. (r.8(1))
 
-**Reports, exports and reveal**
-- Every report, export and reveal route MUST be tied to a purpose and a permitted role. (R-28, R-29, R-51; RBAC R-05)
-- A report or reveal MUST follow the reason rule chosen in D7. (R-77; see D7)
-- Bulk use of personal data MUST be limited, logged and reviewable. (R-60, R-63, R-65, R-71, R-84, R-21)
-
-**Integrations, partners and AI**
-- Only the fields a partner's purpose needs MUST be sent to that partner. (R-06, R-33; Task 12 R-17, R-39)
-- Each processor and sub-processor MUST be listed with its purpose and be under a contract. (R-14, R-40; see D15; legal basis TO VERIFY)
-- Personal data MUST NEVER be sent to an AI or analytics service unless its purpose and processor are in the register. (R-38, R-47, R-82; see D6)
-- The recipient list shown to a person MUST be generated from the same register that the code uses. (R-41, R-04)
-
-**Roles and tenants**
-- A role MUST reach personal data only for the purposes of that role's work. (R-28, R-29; RBAC R-26)
-- Cross-tenant or cross-company access MUST be limited to documented servicing purposes and MUST be logged. (R-59; RBAC R-12; see D7)
-- A caller-supplied identifier MUST NEVER replace the identity taken from the session. (R-80; RBAC R-61)
-
-**Withdrawal and end of purpose**
-- When consent is withdrawn, the processing named in D8 MUST stop in every flow that uses it, including at processors. (R-09, R-32; legal basis TO VERIFY)
-- When a purpose ends, the data held for it MUST be erased or archived under the erasure control. (R-16, R-17; legal basis TO VERIFY; see Control 17)
-
-**Logging and evidence**
-- Every refusal by the purpose check and every override MUST be logged with the flow, the purpose, the actor and the time, with no personal data in the log. (R-21, R-23, R-71)
-- These logs MUST be kept at least one year and at least 180 days within India. (R-23, R-25)
-- A change to the register, to a consent state or to a flow's purpose mapping MUST be audited. (R-10, R-30)
-- Log times MUST come from synchronised clocks. (R-24)
+**Logging**
+- Every refusal MUST be written to `auditRecorder` as `purpose.denied` with `outcome: denied`, `actorType`, `actorId`, `purposeId`, `resourceType`, `at`, and no personal data. (r.6(1)(c))
+- Each change to the register or to `flowPurposeMap` MUST be audited. (r.6(1)(c))
 
 ## Implementation steps
 
-1. **Inspect the target project and report back before changing anything.** Report: frontend and backend frameworks; where personal data is stored and which fields; every place consent, notice or purpose is recorded today and in what form; every flow that sends messages (channels, providers, generic send routes, copy recipients); every report, export and bulk download; every integration, partner payload and AI or analytics call; every role that can see personal data and how roles are enforced; what happens today when a person withdraws consent; where logs are written and for how long. Resolve each binding name in `.dpdp-kit/project-bindings.md` to a real file or service, and ask the user each question under "Decide before building" that is still open. Do not guess.
-2. Build the **inventory**: every kind of personal data, every flow that uses it, every recipient and every processor, in a table (data, flow, recipient, purpose guess, legal ground guess). Mark each row confirmed or not by the owner.
-3. Write the **purpose register** in `purposeRegister` following D1, D2, D3 and D4, with an owner for each purpose and a review date.
-4. Build `flowPurposeMap`: for each flow, the purpose it serves, the data it may read, and the recipients it may send to. Use D10 to decide whether tags also go on the data.
-5. Build `purposeCheck` in the trusted server layer: it takes the flow, the person, the role and the recipient, reads the register and `consentStore`, and answers allow or refuse. Apply D9 for failure and D11 for unclassified flows.
-6. Build `consentStore` and `noticeRegistry` as append-only records following D12 and D13: per purpose, notice version, time, channel, outcome, withdrawal.
-7. Build `messageClassifier`: every message type is essential or consent-based (D14); put every send route, including generic ones, behind it (or retire the generic route).
-8. Put the check in front of every report, export, reveal, partner payload and AI or analytics call; add `reasonRecorder` following D7; limit partner payloads to mapped fields.
-9. Build `withdrawalPropagator` following D8: on withdrawal, update the state, stop the dependent flows, notify processors and queue erasure through the erasure control.
-10. Generate the recipient list and the notice purpose text from `purposeRegister` and `recipientRegistry` (D15), so the screens, the downloads and the code agree.
-11. Add the review step from D16 to the release process and keep exceptions under D17.
-12. Send refusals, overrides and register changes to `eventLogger` without personal data; wire alerts to `alertSink`; set retention as in the logs controls.
-13. Turn each line under "Verify" into an automated or manual test, including the negative and edge tests.
-14. **Produce a compliance report:** a table with one row per rule (rule text, status of Met / Partly met / Not met / Not applicable, and the file or setting that proves it, with line numbers where code is involved), plus the recorded answers to D1 to D18 and a list of rules marked "pending decision" or "legal basis TO VERIFY". Do not mark a rule Met without evidence.
+1. Inspect the project and report: every store of personal data, every flow that reads, sends, exports or shares it (jobs, messages, reports, partner payloads, AI or analytics calls), the roles that reach it, and any existing purpose list. Resolve bindings and ask D1–D7.
+2. Write `purposeRegister` (D1, D2), each entry signed off by its owner.
+3. Build `flowPurposeMap` from the flow inventory; add a CI check that fails when a new route or job lacks an entry (D4).
+4. Build `purposeCheck` in the server layer: `authorizationGuard` for the role, `consentStore.hasConsent()` or `objectionRegister` for the ground, `subjectProfile` for the child limit, `recipientRegister` for outbound targets, and `disclosureLog` for each disclosure.
+5. Put the check in front of every flow from step 1, including generic send routes and reports (D6).
+6. Build the objection route (D7): append to `objectionRegister`, write `objection.received` to `auditRecorder`, stop at use, `processorNotifier`, then `erasureQueue.request({ subjectId, classIds, trigger: "objection", requestId })`.
+7. Send refusals and register changes to `auditRecorder`; alerts for check failures to `alertSink`.
+8. Turn each Verify line into a test; report each Rule as Met / Partly met / Not met with proof.
 
 ## Correct pattern
 
 ```typescript
-// Every flow declares its purpose. The register and flow map are the single source.
-const flowMap = {
-  "send-enrolment-reminder": { purpose: "enrolment", recipients: ["person"], kind: "consent" },
-  "send-login-code":         { purpose: "security",  recipients: ["person"], kind: "essential" },
-  "claim-to-partner":        { purpose: "claims",    recipients: ["partnerA"], fields: ["claimNo", "policyNo"] },
-};
-
-// One shared check in the trusted server layer.
-async function checkPurpose(flowId: string, person: PersonRef, actor: Actor): Promise<void> {
-  const flow = flowMap[flowId];
-  if (!flow) return refuse("unclassified-flow", flowId);                       // D11: block until classified
-
-  const purpose = await register.get(flow.purpose);                             // purposeRegister
-  if (!purpose || !purpose.allowedRoles.includes(actor.role)) return refuse("role-not-allowed", flowId);
-
-  if (flow.kind === "consent") {
-    const state = await consentStore.latest(person.id, purpose.id);             // append-only rows
-    if (state?.outcome !== "granted") return refuse("no-current-consent", flowId);
+// Illustrative TypeScript: adapt to the host stack using the bindings.
+async function checkPurpose(flowId: string, subjectId: string, actor: Actor, recipientId?: string) {
+  const flow = await flowPurposeMap.get(flowId);
+  const purpose = flow ? await purposeRegister.get(flow.purposeId) : undefined;
+  const no = async (reason: string) => {
+    await auditRecorder.write({ eventType: "purpose.denied", outcome: "denied", actorId: actor.id,
+      actorType: actor.type, subjectId, purposeId: purpose?.id, resourceType: "flow", resourceId: flowId });
+    throw new Error(`refused: ${reason}`);
+  };
+  if (!flow || !purpose) return no("unclassified-flow");             // D4
+  if (!(await authorizationGuard.allows(actor.id, `purpose:${purpose.id}`))) return no("role");
+  if (purpose.ground === "consent" && !(await consentStore.hasConsent(subjectId, purpose.id, flow.channel)))
+    return no("no-consent");
+  if (purpose.ground === "s.7(a)" && (await objectionRegister.has(subjectId, purpose.id))) return no("objected");
+  const profile = await subjectProfile.get(subjectId);              // s.9(3): see 32
+  if (profile.isChild && ["tracking", "profiling", "advertising"].includes(purpose.kind) && !purpose.exemption)
+    return no("child");
+  if (recipientId) {
+    if (!purpose.recipients.includes(recipientId) || !(await recipientRegister.allowed(recipientId, purpose.id)))
+      return no("recipient");
+    await disclosureLog.record({ subjectId, recipientId, purposeId: purpose.id, classIds: purpose.classIds,
+      at: clockSource.now(), lawfulRequest: false, suppressed: false });
   }
-  if (flow.fields) assertOnlyMappedFields(flowId, flow.fields);                 // partner gets only what its purpose needs
 }
-
-function refuse(reason: string, flowId: string): never {
-  eventLogger.write({ type: "purpose-refusal", flowId, reason });               // no personal data in the log
-  throw new Forbidden("This use is not permitted");
-}
-
-// A failure to read the register or consent data follows D9 and always alerts.
-try { await checkPurpose(flowId, person, actor); }
-catch (e) {
-  if (isLookupFailure(e)) { alertSink.raise("purpose-check-unavailable"); if (failClosed(flowId)) throw new ServiceBusy(); }
-  else throw e;
-}
-
-// Withdrawal reaches every dependent flow, including processors.
-async function withdraw(person: PersonRef, purposeId: string) {
-  await consentStore.append({ personId: person.id, purposeId, outcome: "withdrawn", noticeVersion: current(), at: clock.now() });
-  await withdrawalPropagator.stopFlows(person.id, purposeId);                   // D8
-  await withdrawalPropagator.notifyProcessors(person.id, purposeId);
-  await erasureQueue.schedule(person.id, purposeId);                            // erasure control
-}
+// Callers wrap this: a refusal stays a refusal; a lookup failure follows D3 and raises `alertSink`.
 ```
 
 ## Bad pattern
 
 ```typescript
-// BAD: the purpose lives only in a policy page; no code reads it.
-// (nothing in the codebase says why this data is read)
-
-// BAD: a generic send route with no type, no classification and no consent check.
-app.post("/send", (req, res) => mailer.send(req.body.to, req.body.subject, req.body.body)); // BAD: any caller, any content
-
-// BAD: consent withdrawal only flips a flag that one sender reads.
-person.marketingOptIn = false;                                                 // BAD: other flows, partners and exports ignore it
-
-// BAD: the notice acceptance is overwritten, so history is lost.
-person.noticeAcceptedAt = null; person.noticeVersion = null;                   // BAD: no proof of what was agreed
-
-// BAD: the check fails open and says nothing.
-try { return await consentStore.latest(id, purpose); } catch { return { outcome: "granted" }; } // BAD: silent allow
-
-// BAD: a report runs whatever the URL names, for whoever calls it, with no reason.
-const sql = await reports.find(req.params.name); return db.query(sql);         // BAD: no purpose, no role link
-
-// BAD: the client decides whether a use is allowed.
-if (req.body.consentChecked === true) { shareWithPartner(person); }            // BAD: the caller says so
-
-// BAD: the whole record goes to a partner or an AI service because the schema allows it.
-partner.send(person);                                                          // BAD: not limited to the fields its purpose needs
-ai.summarise(JSON.stringify(person));                                          // BAD: personal data to an unregistered processor
-
-// BAD: the person is told one list of recipients while the code uses another.
-const shownRecipients = ["insurer", "partnerA"];                               // BAD: hand-written list that drifts from the code
+// BAD: a generic send route with no purpose, no ground check and any recipient.
+app.post("/send", (req) => mailer.send(req.body.to, req.body.subject, req.body.body));
+// BAD: the whole record goes to an AI service that is in no register.
+await llm.summarise(JSON.stringify(customer));
 ```
 
 ## Verify
 
-Run only in a test environment you own or have written permission to test, with test accounts and fake data. Never run against production.
-
-- [ ] Every kind of personal data in the inventory has a written purpose in the register. (positive)
-- [ ] Each register entry names data, recipients, legal ground and owner. (positive)
-- [ ] The identifier of a purpose in a notice, a consent screen and a code check is the same string. (positive)
-- [ ] A flow that is not in the flow map is refused, or flagged by the build, according to D11. (negative)
-- [ ] A flow whose purpose does not match the data it reads is refused, and the refusal is logged. (negative)
-- [ ] A role that is not allowed for a purpose is refused for a flow of that purpose. (negative)
-- [ ] The check cannot be skipped by a request field set by the client, such as a "consent given" flag. (negative)
-- [ ] With the register or consent store unavailable, the flow follows the decision in D9 and an alert fires. (negative)
-- [ ] A step called out of order (for example the last step of a flow first) is refused. (negative, edge)
-- [ ] A consent-based message is not sent to a person who has not granted consent for that category and channel. (negative)
-- [ ] After withdrawal, the consent-based message stops, and a second send attempt in the same minute is also refused. (negative, edge)
-- [ ] An essential message (security) is still sent after withdrawal of optional consents. (positive, edge)
-- [ ] A message type that is not classified is not sent. (negative)
-- [ ] A call to any generic send route from an unlisted caller is refused. (negative)
-- [ ] A copy recipient on a message is listed in the register with a purpose and appears in the person's recipient list. (positive)
-- [ ] Withdrawing a consent stops every flow named in D8, including partner and export flows. (negative)
-- [ ] A processor receives a withdrawal notice for the person, and the notice is logged. (positive)
-- [ ] After a purpose ends or consent is withdrawn, the data for that purpose is erased or queued for erasure under the erasure control. (positive)
-- [ ] A consent record is never updated or deleted by the application; a new row is added for each change. (negative)
-- [ ] A notice acceptance and its later withdrawal both appear as separate records with version and time. (positive)
-- [ ] A changed notice triggers the action chosen in D13 for a change of purpose, and does not for a spelling fix. (positive, edge)
-- [ ] A report or reveal requested without a valid reason (when D7 requires one) is refused. (negative)
-- [ ] A report or export requested by a role that has no purpose for it is refused. (negative)
-- [ ] A cross-tenant access is allowed only for a documented servicing purpose and is logged. (negative, positive)
-- [ ] A caller-supplied person or employee identifier different from the session identity is refused. (negative)
-- [ ] A partner payload contains only the fields mapped for its purpose. (positive)
-- [ ] A payload sent to an AI or analytics service contains no personal data unless the service is registered for that purpose. (negative)
-- [ ] The recipient list downloaded by a person matches the register and the code's recipients. (positive)
-- [ ] Every refusal and override is logged with flow, purpose, actor and time, and with no personal data. (positive)
-- [ ] A change to the register, to a consent state or to a mapping creates an audit entry. (positive)
-- [ ] Log retention is at least one year and at least 180 days in India; server clocks are synchronised. (positive)
-- [ ] A new flow added in a test branch fails the release check until it has a purpose and a review record. (negative, edge)
-- [ ] A person with no consent rows at all is treated as "no consent" for optional uses and is not treated as a legacy exception without a recorded decision. (edge)
+- [ ] Every register entry has description, ground, kind, data classes, recipients, exemption (or none) and owner; each ground matches the signed D2 record.
+- [ ] Grep notice, consent items and `flowPurposeMap` for purpose ids: one set of identical strings.
+- [ ] A test branch adding a new route without a register review fails CI.
+- [ ] Every route and job that touches personal data appears in `flowPurposeMap`; a missing one is refused (D4).
+- [ ] A flow reading a data class outside its purpose is refused and logged.
+- [ ] A consent-based flow for a person with no grant is refused; with a grant it runs.
+- [ ] An s.7(a) flow for a person who objected is refused.
+- [ ] With the register store down, a consent-based flow is refused and an alert fires.
+- [ ] A payload to a recipient not allowed for the purpose is refused; an allowed one writes a `disclosureLog` row.
+- [ ] A call to an unregistered AI or analytics endpoint is refused.
+- [ ] A role without the purpose gets 403 on a report or export of it.
+- [ ] For a child profile, a tracking, profiling or advertising purpose is refused unless it records an exemption.
+- [ ] The objection control exists per s.7(a) purpose, with no more steps than a consent withdrawal.
+- [ ] After an objection, an `objection.received` event exists, the next run of the flow is refused and the processor has a stop confirmation.
+- [ ] Each s.7(b)–(i) purpose names its clause and supporting law.
+- [ ] A served or objected purpose creates an `erasureQueue` entry with the `classesOnlyFor` classes.
+- [ ] An inactivity erasure job exists only if the recorded class decision says the entity is in the Third Schedule.
+- [ ] Refusal log lines have the canonical fields and no names, emails or field values.
+- [ ] A register or map change creates an audit event.
 
 ## Evidence for audit
 
-- The purpose register, with owner, legal ground and review date for each purpose, and its change history.
-- The inventory table (data, flow, recipient, purpose, ground) and the flow map, generated or exported from the code.
-- The recorded answers to D1 to D18 from `.dpdp-kit/project-bindings.md`, with who decided and when (including the legal answers for D3, D4 and D14).
-- The compliance report from the last implementation step (rule, status, file).
-- Test output for every "Verify" item, including the refusal and withdrawal tests, with secrets removed.
-- A sample of consent and notice records for a test person showing grant, withdrawal and notice versions.
-- A sample of refusal, override and register-change log lines (no personal data) and the alert rule with a recorded test alert.
-- The list of recipients and processors with their contracts or contract references.
-- The message classification table and the list of generic send routes with their status (removed or restricted).
-- The release checklist showing the purpose review step, and the exceptions register if any (D17).
-- The log retention setting and the clock synchronisation setting.
-- Withdrawal test evidence from a processor (notice sent and acknowledged) and the erasure queue entry.
+- `purposeRegister` with grounds, owners and change history; answers to D1–D7.
+- `flowPurposeMap` exported from code and the CI check run.
+- Test output for allowed and refused cases per purpose, including objection and recipient tests.
+- Sample refusal and register-change audit events; a sample objection with the processor confirmation and `erasureQueue` entry.
+- The recorded decision on whether the entity is a Third Schedule class.

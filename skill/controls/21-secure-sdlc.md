@@ -1,81 +1,103 @@
-# Control 21: Secure SDLC (security built into how code is written, reviewed and shipped)
+# Control 21: Secure SDLC (no change ships without review and security gates)
 
-**DPDP:** DPDP Rules 2025 r.6(1)(g) "appropriate technical and organisational measures to ensure effective observance of security safeguards" — general clause; the Rules do not name SDLC practices. Everything below is an engineering interpretation.
+**DPDP:** Act s.8(4), s.8(5); Rules r.6(1)(g). The law names no SDLC practice; this control is one way to meet the general duty.
+**Also:** NIST SP 800-218 (SSDF) PO, PS, PW; SLSA v1.0; OWASP SAMM; GitHub Actions security hardening guide
 **Type:** Process (repo + CI)
-**Bindings:** `ciSystem`, `branchProtection`, `prTemplate`, `preCommitHooks`, `securityGate`, `securityRulesSkill`
-**Related controls:** 22 SAST, 23 Vulnerability scans, 24 Security UAT, 26 Secrets, 27 Data flow map
+**Applies when:** Always.
+**Bindings:** `ciSystem`, `branchProtection`, `prTemplate`, `codeOwners`, `securityGate`, `threatModelDoc`, `findingTracker`
+**Related controls:** 22 SAST, 23 Vulnerability scans, 24 Security UAT, 26 Secrets, 27 Data-flow map
 
 ## Requirement
 
-What the law asks: reasonable security safeguards, including organisational measures that make them effective (r.6(1)(g)).
-What the control means in the app: no change reaches production without (a) a reviewed pull request,
-(b) passing automated build, test and security checks, and (c) a recorded privacy/security consideration
-for changes that touch personal data. The process is written down and enforced by tooling, not by memory.
+What the law asks: "appropriate technical and organisational measures" (s.8(4)) and "reasonable security safeguards
+to prevent personal data breach" (s.8(5)), including "appropriate technical and organisational measures to ensure
+effective observance of security safeguards" (r.6(1)(g)).
+What the control means in the app: no change reaches production without a reviewed pull request, passing build,
+test and security gates, and a recorded privacy and security check for changes that touch personal data. The
+process is written down and enforced by tooling, with no silent bypass.
 
 ## Decide before building
 
-Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md` under "Decisions".
-- Required reviewers — Default: at least 1 approval from someone other than the author; CODEOWNERS for auth, PII, infra paths.
-- Blocking vs warning gates — Default: build, unit tests, lint, SAST high/critical and secret scan block merge; medium findings warn.
-- Who can bypass a gate and how it is recorded — Default: nobody on the default branch except a named admin, with a PR comment.
-- Which CI runs the gates (GitHub Actions, Jenkins, GitLab) — use the existing one; do not add a second CI system.
+Ask the user; do not guess. Record the answers in `.dpdp-kit/project-bindings.md` under "Decisions".
+- **D1 Reviewers** — options: 1 approval / 2 approvals / 1 approval plus a code owner on sensitive paths. Default: 1 approval from someone other than the author, plus a code owner for auth, personal-data, CI and infra paths.
+- **D2 Blocking gates** — Default: build, tests, lint, SAST (22), SCA (23) and secret scan (26) block on new high or critical findings; medium findings warn.
+- **D3 Bypass** — options: nobody / break-glass with a record. Default: nobody bypasses on the default branch, admins included; an emergency fix uses a break-glass procedure that opens a `findingTracker` ticket and is reviewed within 2 working days (policy).
+- **D4 Threat model trigger** — Default: a short threat model for any change that adds a personal-data field, store, recipient or auth flow; other changes use the PR checklist only.
+- **D5 CI** — options: the existing CI / a new one. Default: the CI the project already has (`ciSystem`), because a second CI splits the gates.
 
 ## Rules
 
-- The default and release branches are protected: no direct pushes, PR + approval required, required status checks. — why: an unprotected branch bypasses every other gate.
-- Every PR runs build + tests + lint + SAST (control 22) + dependency scan (control 23) + secret scan (control 26) in CI, not only locally. — why: local hooks are skippable (`--no-verify`).
-- Pre-commit hooks are a convenience, never the only gate. Commented-out hooks count as absent.
-- The PR template has a "Personal data / security impact" checklist: new PII fields, new third-party recipient, auth changes, logging of PII. — why: feeds controls 19 and 27 when data flows change.
-- Changes to auth, session, encryption, PII handling, CI and infra require a CODEOWNERS reviewer.
-- CI actions/images are pinned by digest or exact version, never `latest` or a moving tag (security-rules 14). — why: a mutable tag runs whatever the vendor pushes next.
-- CI secrets come from the CI secret store, never inline in pipeline files (control 26).
-- If the project uses Claude, install the `security-rules` skill (security-kit) so code is written safely in the first place.
-- Write the process down: one short `SECURITY.md` / `docs/secure-sdlc.md` stating the gates, owners and exception path.
+- The default and release branches are protected: no direct pushes, no force pushes, PR plus approval and passing required checks. (NIST SSDF PS.1)
+- The protection applies to admins; any bypass follows D3 and leaves a ticket. (policy)
+- Every PR runs `securityGate` in CI: build, tests, lint, SAST (see 22), SCA (see 23) and secret scan (see 26). (NIST SSDF PW.7)
+- Local pre-commit hooks are a convenience and never the only gate. (policy)
+- Every environment pipeline (dev, test, pre-prod, prod) uses or depends on the same gate. (policy)
+- The PR template has a "Personal data and security impact" checklist: new fields, new store, new recipient, auth change, logging of personal data. (r.6(1)(g); policy)
+- A ticked "new field, store or recipient" requires the data-flow map update in the same PR. (see 27)
+- Changes that meet D4 link a threat model in `threatModelDoc` before merge. (NIST SSDF PW.1)
+- `codeOwners` covers auth, session, crypto, personal-data handling, CI and infra paths. (policy)
+- Third-party CI actions and images are pinned to a full commit SHA or digest, never a moving tag. (SLSA)
+- Workflows declare least-privilege token permissions (`contents: read` by default). (OWASP)
+- Untrusted PR code never runs with secrets: no `pull_request_target` that checks out the PR head. (OWASP)
+- CI credentials come from the CI secret store or OIDC federation, never the pipeline file. (see 26)
+- Release builds produce an SBOM and provenance attestation (see 23). (SLSA)
+- `docs/secure-sdlc.md` states the gates, owners and break-glass path, with an owner and a review date. (r.6(1)(g); policy)
 
 ## Implementation steps
 
-1. Inventory current state: branch protection, CI pipelines per environment, hooks, PR template, CODEOWNERS.
-2. Settle the decisions.
-3. Add a single `securityGate` CI job/stage reused by every pipeline (or a reusable workflow).
-4. Turn on branch protection with the gate as a required check.
-5. Add/extend the PR template checklist and CODEOWNERS.
-6. Write `docs/secure-sdlc.md`.
+1. Inventory: branch protection, every pipeline per environment, hooks, PR template, CODEOWNERS.
+2. Settle D1–D5.
+3. Build `securityGate` as one reusable workflow or stage in `ciSystem`; call it from every pipeline.
+4. Turn on `branchProtection` with the gate as a required check and admin enforcement.
+5. Add the checklist to `prTemplate`, paths to `codeOwners`, and a template in `threatModelDoc`.
+6. Write `docs/secure-sdlc.md`; route bypasses and gate failures to `findingTracker`.
 
 ## Deliverable
 
 ```yaml
 # .github/workflows/security-gate.yml (shape; adapt to the project's CI)
+name: security-gate
 on: [pull_request]
+permissions:
+  contents: read
 jobs:
   gate:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@<full-commit-sha>
-      - run: <install with lockfile, e.g. pnpm install --frozen-lockfile>
+      - run: <install from lockfile, e.g. npm ci>
       - run: <lint> && <unit tests>
-      - run: <SAST command, fail on high/critical>         # control 22
-      - run: <dependency audit, fail on high/critical>     # control 23
-      - run: <secret scan, fail on any finding>            # control 26
+      - run: <SAST, fail on new high/critical>          # control 22
+      - run: <SCA, fail on new high/critical>           # control 23
+      - run: <secret scan, fail on any finding>         # control 26
 ```
 
 ```markdown
 <!-- .github/pull_request_template.md excerpt -->
-## Personal data / security impact
-- [ ] Adds or changes personal-data fields (update data-flow map)
-- [ ] Sends personal data to a new third party
-- [ ] Touches auth, session, encryption or logging
+**Personal data and security impact**
+- [ ] Adds or changes a personal-data field or store (update the data-flow map, control 27)
+- [ ] Sends personal data to a new recipient (update the recipient register, control 27)
+- [ ] Touches auth, session, crypto or logging (threat model link: ___ )
 - [ ] None of the above
 ```
 
 ## Verify
 
-- [ ] A test PR with a failing test / high SAST finding cannot be merged.
-- [ ] Direct push to the default branch is rejected.
-- [ ] Every environment pipeline (dev, UAT, pre-prod, prod) runs or depends on the gate.
-- [ ] No pipeline file contains a literal secret or a `latest` image/action tag.
+- [ ] `git push origin main` and `git push --force` are rejected, also for an admin account.
+- [ ] A test PR with a failing test, a planted SAST high and a planted secret cannot be merged.
+- [ ] Grep every pipeline file: each environment pipeline calls the gate; no commented-out gate step.
+- [ ] A commit made with `--no-verify` (local hook skipped) is still blocked by the CI gate.
+- [ ] A test PR touching an auth path requests the code owner automatically.
+- [ ] Sample of 5 recent PRs that ticked "new field/store/recipient": each updates the map and links a threat model where D4 applies.
+- [ ] Grep workflows: no `uses:` without a 40-character SHA, no `:latest` image.
+- [ ] Every workflow has a `permissions:` block; no `pull_request_target` with a PR-head checkout.
+- [ ] Grep pipeline files for credential patterns: none.
+- [ ] The latest release has an SBOM and provenance attached.
+- [ ] `docs/secure-sdlc.md` exists with an owner and a review date within the last year.
+- [ ] Every bypass in the last quarter has a `findingTracker` ticket.
 
 ## Evidence for audit
 
-- Branch protection settings screenshot/export.
-- A CI run showing the gate passing, and one showing it blocking.
-- `docs/secure-sdlc.md` with owner and date; PR template.
+- Branch protection export showing admin enforcement and required checks.
+- A CI run where the gate passes and one where it blocks.
+- `docs/secure-sdlc.md`, the PR template, CODEOWNERS, and one threat model.
