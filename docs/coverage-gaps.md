@@ -3,8 +3,8 @@
 Checked on 2026-12-02 against the official gazette text of the DPDP Act 2023 and the DPDP Rules 2025. The provision
 summaries are in `skill/reference/dpdp-law.md`.
 
-The original 29 controls followed the rows of a client checklist (IIRM `DPDP_Application.csv`). Whatever that
-checklist left out, the kit left out too. This file maps each obligation to the control that now covers it.
+The original 29 controls followed the rows of a common DPDP application checklist. Whatever that checklist left
+out, the kit left out too. This file maps each obligation to the control that now covers it.
 
 ## Scope
 

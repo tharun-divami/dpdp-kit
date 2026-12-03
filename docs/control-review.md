@@ -8,7 +8,7 @@ Date: 2026-12-03. Read-only review of `skill/controls/01–29`, checked against 
 Act 2023 and DPDP Rules 2025. Line numbers refer to the files as they stand on branch `dpdp-controls`.
 
 Known issues that are left out of this review because they are tracked elsewhere: the dangling `R-`/`J-`/`AL-`
-research IDs, the references to security-kit and the IIRM CSVs, and the missing controls for breach notice,
+research IDs, references to files outside the kit, and the missing controls for breach notice,
 grievance desk, nomination and children (see `coverage-gaps.md`).
 
 ## Verdicts
