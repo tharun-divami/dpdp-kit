@@ -10,7 +10,7 @@ It helps Claude build DPDP features the right way the first time, and assess an 
    only the matching `skill/controls/NN-*.md`.
 3. Two modes:
    - **Build** — read the matching control, reuse the project's helpers, ask the open decisions, implement, verify.
-   - **Assess** — go through all 29 controls, find evidence in the code, set a status per control
+   - **Assess** — go through all 32 controls, find evidence in the code, set a status per control
      (Implemented / Partial / Missing / Not verifiable / N/A) and fill `.dpdp-kit/project-bindings.md`.
 4. `.dpdp-kit/project-bindings.md` in the host repo maps each generic binding name (for example `requestRegister`,
    `captchaVerifier`) to that repo's own code, and records decisions and gaps.
@@ -24,10 +24,15 @@ on one edit cannot judge.
 dpdp-kit/
   skill/SKILL.md                 skill index: work type -> control file; build and assess modes
   skill/controls/_TEMPLATE.md    format every control file follows
-  skill/controls/NN-*.md         one file per control (01–29) — same in every repo
+  skill/controls/NN-*.md         one file per control (01–32) — same in every repo
+  skill/controls/db/DB-NN-*.md    database controls (DB-01–28), index in skill/controls/db/README.md
+  skill/reference/dpdp-law.md    Act and Rules provisions the controls cite (official text)
+  skill/reference/conventions.md owner of each rule, shared binding names, default values
   templates/project-bindings.md  blank per-project bindings (generated)
   templates/claude-md-block.md   the CLAUDE.md block
   tools/gen-bindings-template.py regenerates templates/project-bindings.md from the control files
+  tools/lint-controls.py         checks every control against the template and conventions
+  docs/authoring-guide.md        rules for writing or changing a control
   install.sh                     wires the kit into a host repo
 
 <host-repo>/                     PER REPO — never touched by kit updates
@@ -45,8 +50,11 @@ dpdp-kit/
 | 19–20 | Downloadable data (right to access), DPO details | Feature |
 | 21–24 | Secure SDLC, SAST, vulnerability scans, security UAT | Process |
 | 25–29 | TLS 1.2+, secrets storage, data-flow map, no prod PII in UAT, CAPTCHA | Infra / Process / Feature |
+| 30–32 | Breach notice to users, rights and grievance desk (incl. nomination), children and guardians | Feature |
 
-Numbers follow the row order of the client's DPDP application checklist.
+Numbers 01–29 follow the row order of a common client DPDP application checklist; 30–32 add duties the law
+requires at application level that the checklist did not list. Controls marked with an **Applies when** condition
+(for example 32, children) are N/A for projects where the condition is false.
 
 ## Add to a repo (git submodule)
 
@@ -57,17 +65,18 @@ bash dpdp-kit/install.sh .
 
 Then:
 
-1. Ask Claude: "Assess this project against the DPDP controls." It fills `.dpdp-kit/project-bindings.md`.
+1. Restart Claude Code and check that `dpdp-controls` appears in `/skills`.
+2. Ask Claude: "Assess this project against the DPDP controls." It fills `.dpdp-kit/project-bindings.md`.
    Review it: statuses marked "Not verifiable" need a person to check the cloud console, GitHub settings or contracts.
-2. Commit `.gitmodules`, `dpdp-kit`, `.dpdp-kit/`, the `.claude/skills/dpdp-controls` symlink and `CLAUDE.md`.
-3. Restart Claude Code and check `/skills`.
+   Legal values marked `TBD — owner` need your DPO or counsel.
+3. Commit `.gitmodules`, `dpdp-kit`, `.dpdp-kit/`, the `.claude/skills/dpdp-controls` symlink and `CLAUDE.md`.
 
 Without submodules, `bash dpdp-kit/install.sh /path/to/other-repo` copies the kit. Copies drift; use only for trials.
 
 ## Change a control
 
-1. Edit `skill/controls/NN-*.md`, keeping the sections in `_TEMPLATE.md`.
-2. If the **Bindings:** line changed, run `python3 tools/gen-bindings-template.py`.
+1. Read `docs/authoring-guide.md`. Edit `skill/controls/NN-*.md`, keeping the sections in `_TEMPLATE.md`.
+2. Run `python3 tools/lint-controls.py` (must report 0 errors) and `python3 tools/gen-bindings-template.py`.
 3. If what the control covers changed, update its row in the `skill/SKILL.md` index.
 4. Commit and push; host repos pick it up with `git submodule update --remote dpdp-kit`.
 
@@ -75,5 +84,7 @@ Without submodules, `bash dpdp-kit/install.sh /path/to/other-repo` copies the ki
 
 - Guidance for engineering, not legal advice. Retention periods, purposes and response deadlines come from the
   organisation's legal/DPO team; controls mark them `TBD — owner` instead of inventing them.
+- Scope is the application and its delivery pipeline. Database, infrastructure, endpoint, backup/DR and vendor
+  contract controls belong to separate checklists.
 - Controls 21–29 also depend on settings outside the repo (CI, cloud, GitHub); assessment reports these as
   "Not verifiable" with where to check.

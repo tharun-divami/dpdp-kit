@@ -6,494 +6,624 @@ Generated from the control files; regenerate with `python3 dpdp-kit/tools/gen-bi
 How to fill it in:
 - `Use in this repo`: file path, service, config key, document or console setting.
 - Missing: write `none — build it`. Not applicable: `n/a — <reason>`. Not visible from the repo: `not verified — <where to check>`.
-- Record every answer to a control's "Decide before building" question under that control's **Decisions**.
+- Record every answer to a control's "Decide before building" question on its line under **Decisions**.
+  Legal values (`TBD — owner`) need the name of the person who decided, and the date.
+- Shared bindings (used by several controls) are bound once in the first table; each control lists only its own.
+- `Evidence:` is the path, test or CI run that proves the status (E1 code / E2 test / E3 run, see SKILL.md).
 - Write the date and branch you verified against at the top; re-verify after large changes.
 
 Verified against: <branch>, <date>
 
-## 01 Show Privacy Notice with Purpose, Retention, Rights
-
-Status: <Implemented | Partial | Missing | N/A>
+## Shared bindings
 
 | Binding | Use in this repo |
 |---|---|
-| `noticeStore` | |
-| `noticeRenderer` | |
-| `languageCatalog` | |
+| `dataInventory` | |
+| `purposeRegister` | |
+| `noticeRegistry` | |
+| `consentStore` | |
+| `recipientRegister` | |
+| `disclosureLog` | |
+| `subjectProfile` | |
 | `retentionSchedule` | |
-| `contactDirectory` | |
-| `recipientRegistry` | |
-| `acceptanceStore` | |
-| `noticeEditorRole` | |
-| `summaryLayer` | |
+| `erasureQueue` | |
+| `legalHoldRegister` | |
+| `requestRegister` | |
+| `contactSource` | |
+| `identityVerifier` | |
+| `notifier` | |
+| `guardianVerifier` | |
+| `processorNotifier` | |
+| `authorizationGuard` | |
+| `sessionStore` | |
+| `tokenIssuer` | |
+| `tokenValidator` | |
+| `secretStore` | |
+| `rateLimiter` | |
+| `clientAddressResolver` | |
+| `identifierHasher` | |
+| `captchaVerifier` | |
+| `auditRecorder` | |
 | `eventLogger` | |
+| `redactionFilter` | |
+| `alertSink` | |
 | `clockSource` | |
+| `ciSystem` | |
+| `findingTracker` | |
+| `securityGate` | |
+
+## 01 Show Privacy Notice
+
+Applies when: Any processing relies on consent (the s.5 notice attaches to consent requests). For products that process only on s.7 grounds the notice is recommended practice; if built, its rules are `(policy)`.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `noticeRegistry`, `purposeRegister`, `subjectProfile`, `retentionSchedule`, `recipientRegister`, `contactSource`, `notifier`, `authorizationGuard`, `auditRecorder`, `clockSource`
+
 
 Decisions:
+- D1 Shape: 
+- D2 Retention in the notice: 
+- D3 Recipients in the notice: 
+- D4 Languages: 
+- D5 What counts as a material change: 
+- D6 People whose data others enter: 
+- D7 Re-notice channel: 
 
 Gaps:
 
-## 02 Capture Consent Within the App
+## 02 Capture Consent
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Any processing relies on consent (s.6) rather than only on a legitimate use (s.7)
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `consentStore`, `noticeRegistry`, `purposeRegister`, `subjectProfile`, `authorizationGuard`, `contactSource`, `guardianVerifier`, `auditRecorder`, `alertSink`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
-| `consentCapture` | |
-| `consentStore` | |
-| `noticeRegistry` | |
-| `purposeCatalog` | |
-| `evidenceRecorder` | |
-| `guardianCheck` | |
-| `proxyRecorder` | |
-| `consentGuard` | |
-| `eventLogger` | |
-| `alertSink` | |
-| `clockSource` | |
+| `consentManagerGateway` | |
 
 Decisions:
+- D1 Grain of an item: 
+- D2 Tamper evidence: 
+- D3 Retention of consent records: 
+- D4 "Skip" or no answer: 
+- D5 Expiry: 
+- D6 Assisted capture: 
+- D7 Consent Manager intake: 
 
 Gaps:
 
 ## 03 Allow Easy Consent Withdrawal
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Any processing relies on consent (s.6)
 
-| Binding | Use in this repo |
-|---|---|
-| `consentStore` | |
-| `purposeRegister` | |
-| `noticeRegistry` | |
-| `withdrawalService` | |
-| `withdrawalPropagator` | |
-| `processorNotifier` | |
-| `confirmationSender` | |
-| `consentHistoryView` | |
-| `assistedWithdrawalQueue` | |
-| `erasureQueue` | |
-| `eventLogger` | |
-| `alertSink` | |
-| `clockSource` | |
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `consentStore`, `purposeRegister`, `recipientRegister`, `processorNotifier`, `notifier`, `identityVerifier`, `authorizationGuard`, `erasureQueue`, `auditRecorder`, `alertSink`, `clockSource`
+
 
 Decisions:
+- D1 Time to stop: 
+- D2 How processors are told: 
+- D3 Grain: 
+- D4 Confirmation: 
+- D5 Withdrawal from a message: 
+- D6 Assisted channel: 
+- D7 Withdrawal of a consent the service depends on: 
 
 Gaps:
 
-## 04 Enforce Business Logic to Restrict Purpose
+## 04 Enforce Purpose Restriction
 
-Status: <Implemented | Partial | Missing | N/A>
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `purposeRegister`, `consentStore`, `subjectProfile`, `disclosureLog`, `recipientRegister`, `processorNotifier`, `authorizationGuard`, `erasureQueue`, `auditRecorder`, `alertSink`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
-| `purposeRegister` | |
 | `flowPurposeMap` | |
 | `purposeCheck` | |
-| `consentStore` | |
-| `noticeRegistry` | |
-| `messageClassifier` | |
-| `recipientRegistry` | |
-| `reasonRecorder` | |
-| `withdrawalPropagator` | |
-| `eventLogger` | |
-| `alertSink` | |
-| `clockSource` | |
+| `objectionRegister` | |
 
 Decisions:
+- D1 Grain of a purpose: 
+- D2 Ground per purpose: 
+- D3 When the check cannot decide: 
+- D4 Unclassified flow: 
+- D5 Analytics, AI and model training: 
+- D6 Reason for staff reports and reveals: 
+- D7 Objection to s.7(a): 
 
 Gaps:
 
 ## 05 Remove Unnecessary Fields
 
-Status: <Implemented | Partial | Missing | N/A>
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `dataInventory`, `purposeRegister`, `retentionSchedule`, `secretStore`, `redactionFilter`, `erasureQueue`, `auditRecorder`
 
 | Binding | Use in this repo |
 |---|---|
-| `dataInventoryRegistry` | |
-| `purposeRegister` | |
-| `fieldAllowListRegistry` | |
-| `responseShaper` | |
-| `inputBinder` | |
-| `exportBuilder` | |
-| `outboundPayloadMapper` | |
-| `snapshotStore` | |
-| `logSanitizer` | |
-| `retentionJob` | |
-| `schemaMigrationRunner` | |
-| `testDataGenerator` | |
+| `fieldAllowList` | |
+| `fieldCipher` | |
 
 Decisions:
+- D1 Who signs off "necessary": 
+- D2 Doubtful fields: 
+- D3 High-risk fields: 
+- D4 Field encryption method: 
+- D5 Stored request snapshots and raw partner responses: 
+- D6 Unknown input fields: 
 
 Gaps:
 
 ## 06 Integrate SSO/MFA
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: The product has accounts that people (users or staff) sign in to.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `identityVerifier`, `sessionStore`, `rateLimiter`, `identifierHasher`, `notifier`, `eventLogger`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
-| `authenticationPolicyStore` | |
-| `loginOrchestrator` | |
+| `credentialStore` | |
+| `authPolicy` | |
 | `secondFactorService` | |
-| `factorEnrolmentService` | |
-| `recoveryService` | |
 | `identityProviderClient` | |
-| `federatedIdentityLinker` | |
-| `stepUpGuard` | |
-| `codeStore` | |
-| `attemptLimiter` | |
-| `machineAccountRegister` | |
-| `eventLogger` | |
-| `notifier` | |
-| `clockSource` | |
 
 Decisions:
+- D1 Who must use MFA: 
+- D2 Allowed second factors: 
+- D3 Phishing-resistant factor for admins: 
+- D4 SSO enforcement: 
+- D5 First SSO sign-in: 
+- D6 Recovery: 
+- D7 Step-up actions: 
+- D8 Remember this device: 
 
 Gaps:
 
 ## 07 Implement Role-Based Access
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always (any product where more than one person or service can reach personal data).
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `authorizationGuard`, `sessionStore`, `auditRecorder`, `eventLogger`, `alertSink`
 
 | Binding | Use in this repo |
 |---|---|
 | `permissionCatalogue` | |
 | `roleStore` | |
-| `roleAssignmentService` | |
-| `authorizationGuard` | |
 | `scopeResolver` | |
-| `fieldPolicy` | |
-| `approvalWorkflow` | |
-| `accessReviewJob` | |
-| `eventLogger` | |
-| `sessionInvalidator` | |
 
 Decisions:
+- D1 Role model: 
+- D2 Super-user bypass: 
+- D3 Routes without a check: 
+- D4 How fast a role change takes effect: 
+- D5 Who may assign roles: 
+- D6 Self-approval: 
+- D7 Access review period: 
+- D8 Logging of allowed reads: 
 
 Gaps:
 
 ## 08 Unique IDs Only
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `sessionStore`, `redactionFilter`, `auditRecorder`, `identifierHasher`
 
 | Binding | Use in this repo |
 |---|---|
 | `actorRegistry` | |
 | `identifierIssuer` | |
-| `actorContext` | |
-| `serviceIdentityStore` | |
 | `identityMappingStore` | |
-| `identityLookupService` | |
-| `logSanitizer` | |
-| `accessChecker` | |
-| `accountReview` | |
-| `eventLogger` | |
 
 Decisions:
+- D1 ID format outside the service: 
+- D2 Reuse of login names and contact details: 
+- D3 Machine identities: 
+- D4 Break-glass accounts: 
+- D5 Typed identifier in security logs: 
+- D6 Different IDs per external recipient: 
+- D7 Who may look up the person behind an ID: 
+- D8 Inactive account period: 
 
 Gaps:
 
 ## 09 Auto Logout
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: The product has signed-in sessions (browser, mobile or API).
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `sessionStore`, `tokenIssuer`, `eventLogger`, `alertSink`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
-| `sessionStore` | |
-| `credentialIssuer` | |
-| `authGuard` | |
-| `clientCredentialStore` | |
+| `sessionGuard` | |
 | `timeoutConfig` | |
-| `eventLogger` | |
-| `clockSource` | |
 
 Decisions:
+- D1 Timeout values: 
+- D2 What the warning can extend: 
+- D3 Session store unavailable: 
+- D4 Concurrent sessions: 
+- D5 SSO logout: 
 
 Gaps:
 
-## 10 SQL Injection and XSS Protection
+## 10 SQL Injection, XSS and CSRF Protection
 
-Status: <Implemented | Partial | Missing | N/A>
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `eventLogger`, `redactionFilter`
 
 | Binding | Use in this repo |
 |---|---|
 | `dataAccessLayer` | |
-| `identifierMap` | |
 | `inputValidator` | |
 | `htmlSanitizer` | |
-| `outputEncoder` | |
 | `urlGuard` | |
 | `securityHeaders` | |
-| `errorHandler` | |
-| `eventLogger` | |
-| `dbAccountConfig` | |
+| `csrfGuard` | |
 
 Decisions:
+- D1 Sort and filter names from a request: 
+- D2 Where rich text is sanitised: 
+- D3 CSP rollout: 
+- D4 CSRF defence for cookie sessions: 
+- D5 Serving user uploads: 
+- D6 Exceptions: 
+- D7 Request body limits: 
 
 Gaps:
 
-## 11 OAuth2 and Token-Based Protection
+## 11 OAuth2 and Token Protection
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: the product issues or accepts OAuth2 or OIDC tokens, or any signed token for API or mobile clients
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `tokenIssuer`, `tokenValidator`, `sessionStore`, `secretStore`, `eventLogger`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
 | `authFlowClient` | |
-| `tokenIssuer` | |
-| `tokenValidator` | |
-| `keyStore` | |
-| `refreshStore` | |
-| `clientTokenStore` | |
-| `internalTokenIssuer` | |
-| `rateLimiter` | |
-| `eventLogger` | |
-| `clockSource` | |
 
 Decisions:
+- D1 Access token format: 
+- D2 Signing algorithm: 
+- D3 Sender-constrained tokens: 
+- D4 Signing-key rotation: 
+- D5 Service-to-service calls: 
 
 Gaps:
 
 ## 12 Enable Rate Limits
 
-Status: <Implemented | Partial | Missing | N/A>
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
 
-| Binding | Use in this repo |
-|---|---|
-| `rateLimiter` | |
-| `counterStore` | |
-| `clientAddressResolver` | |
-| `limitPolicyRegistry` | |
-| `lockoutService` | |
-| `captchaGuard` | |
-| `ruleConfigStore` | |
-| `eventLogger` | |
-| `alertSink` | |
-| `clockSource` | |
+Evidence: 
+
+Shared: `rateLimiter`, `clientAddressResolver`, `identifierHasher`, `captchaVerifier`, `notifier`, `eventLogger`, `alertSink`, `clockSource`
+
 
 Decisions:
+- D1 Throttling numbers: 
+- D2 Counting algorithm: 
+- D3 General API limits: 
+- D4 Limiter store failure: 
+- D5 Machine clients: 
+- D6 Paid message providers: 
+- D7 CAPTCHA provider down: 
 
 Gaps:
 
 ## 13 Enable CRUD Logs
 
-Status: <Implemented | Partial | Missing | N/A>
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `auditRecorder`, `clientAddressResolver`, `dataInventory`, `redactionFilter`, `alertSink`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
-| `auditRecorder` | |
-| `auditStore` | |
-| `actorResolver` | |
 | `auditContext` | |
-| `piiMinimiser` | |
-| `auditPolicyRegistry` | |
-| `auditReader` | |
-| `eventLogger` | |
-| `alertSink` | |
-| `clockSource` | |
 
 Decisions:
+- D1 Read granularity: 
+- D2 When a record cannot be written: 
+- D3 Where the record is written: 
+- D4 Actor for staff and jobs: 
+- D5 Client-reported events: 
+- D6 `purposeId` on records: 
 
 Gaps:
 
 ## 14 Track Failed Attempts
 
-Status: <Implemented | Partial | Missing | N/A>
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `eventLogger`, `identifierHasher`, `secretStore`, `clientAddressResolver`, `redactionFilter`, `rateLimiter`, `alertSink`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
-| `attemptRecorder` | |
-| `attemptStore` | |
-| `identifierPolicy` | |
-| `clientAddressResolver` | |
-| `failureClassifier` | |
-| `lockLink` | |
-| `recordReader` | |
-| `recordIntegrity` | |
-| `logForwarder` | |
-| `alertSink` | |
-| `accountNotifier` | |
-| `retentionJob` | |
-| `clockSource` | |
+| `eventBuffer` | |
 
 Decisions:
+- D1 Scope: 
+- D2 Successes: 
+- D3 Unknown identifiers: 
+- D4 When the event cannot be written: 
 
 Gaps:
 
 ## 15 Retain Logs for 12 Months
 
-Status: <Implemented | Partial | Missing | N/A>
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `retentionSchedule`, `legalHoldRegister`, `recipientRegister`, `auditRecorder`, `alertSink`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
 | `logInventory` | |
-| `retentionPolicyStore` | |
-| `logStore` | |
-| `logArchive` | |
-| `logWriter` | |
-| `expiryJob` | |
-| `disposalRecordStore` | |
-| `holdRegistry` | |
-| `logAccessControl` | |
-| `integrityProtector` | |
-| `capacityAlertSink` | |
-| `clockSource` | |
+| `logExpiryJob` | |
+| `logIntegrity` | |
 
 Decisions:
+- D1 Ceiling after the one-year minimum: 
+- D2 Does CERT-In apply?: 
+- D3 Logs in scope: 
+- D4 Storage tiers: 
+- D5 Integrity method: 
+- D6 Disposal method: 
 
 Gaps:
 
 ## 16 Forward Logs to a SIEM
 
-Status: <Implemented | Partial | Missing | N/A>
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `eventLogger`, `auditRecorder`, `redactionFilter`, `alertSink`, `clockSource`, `recipientRegister`
 
 | Binding | Use in this repo |
 |---|---|
-| `logEmitter` | |
-| `redactionFilter` | |
 | `logShipper` | |
-| `centralLogStore` | |
-| `bufferStore` | |
-| `alertSink` | |
-| `clockSource` | |
-| `logInventory` | |
+| `siemStore` | |
 
 Decisions:
+- D1 What is forwarded: 
+- D2 Who runs the SIEM: 
+- D3 Where the SIEM stores data: 
+- D4 Shipping path: 
+- D5 Transport: 
+- D6 Outage behaviour: 
+- D7 Alert rules and owners: 
+- D8 Silent-source threshold: 
 
 Gaps:
 
 ## 17 Enable Delete Pipeline
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always (s.8(7) is not limited to a ground). Erasure on request (s.12(3)) covers data given with consent or under s.7(a). The inactivity section applies only to the Third Schedule classes.
 
-| Binding | Use in this repo |
-|---|---|
-| `deletionRequestStore` | |
-| `retentionScheduleRegistry` | |
-| `dataInventory` | |
-| `legalHoldRegistry` | |
-| `deletionOrchestrator` | |
-| `storeAdapters` | |
-| `processorNotifier` | |
-| `backupPolicy` | |
-| `deletionProofStore` | |
-| `auditLogger` | |
-| `ruleConfigStore` | |
-| `alertSink` | |
-| `clockSource` | |
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `erasureQueue`, `dataInventory`, `retentionSchedule`, `legalHoldRegister`, `processorNotifier`, `requestRegister`, `notifier`, `auditRecorder`, `alertSink`, `clockSource`
+
 
 Decisions:
+- D1 Erasure method: 
+- D2 Restricted state: 
+- D3 Retention ceilings and other laws: 
+- D4 Backups: 
+- D5 Processor instruction: 
+- D6 Purge safety limit: 
+- D7 Inactivity erasure: 
+- D8 Start of the one-year minimum: 
 
 Gaps:
 
 ## 18 Allow User Corrections
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Data given with consent or under s.7(a) (s.12). For data held only on other s.7 grounds (for example s.7(i)), the request route is recommended practice: build it by choice and its rules are then (policy). The s.8(3) accuracy duty applies always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `identityVerifier`, `notifier`, `requestRegister`, `auditRecorder`, `authorizationGuard`, `rateLimiter`, `contactSource`, `dataInventory`, `recipientRegister`, `alertSink`, `clockSource`
 
 | Binding | Use in this repo |
 |---|---|
-| `correctionRequestService` | |
-| `correctableFieldRegistry` | |
-| `recordOwnershipGuard` | |
-| `identityVerifier` | |
-| `approvalWorkflow` | |
-| `correctionApplier` | |
-| `correctionHistoryStore` | |
-| `historyEncryptor` | |
-| `notificationSender` | |
-| `dueDateTracker` | |
-| `eventLogger` | |
-| `clockSource` | |
+| `correctionFieldRules` | |
+| `correctionStore` | |
 
 Decisions:
+- D1 Route per field: 
+- D2 Fields the app cannot edit directly: 
+- D3 Sign-in and recovery details: 
+- D4 Review: 
+- D5 Evidence: 
+- D6 History content: 
+- D7 Staff acting for the person: 
+- D8 Who receives corrections: 
 
 Gaps:
 
 ## 19 Provide Downloadable Data
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: The product holds personal data given with consent or under s.7(a) (s.11). For data held only on other s.7 grounds (for example s.7(i)), the control is recommended practice: build it by choice and its rules are then (policy).
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `identityVerifier`, `dataInventory`, `purposeRegister`, `recipientRegister`, `disclosureLog`, `requestRegister`, `contactSource`, `rateLimiter`
 
 | Binding | Use in this repo |
 |---|---|
-| `callerIdentity` | |
-| `personalDataSources` | |
-| `sharedWithSources` | |
-| `requestRegister` | |
-| `fileBuilder` | |
-| `selfServicePage` | |
-| `privacyNotice` | |
+| `exportBuilder` | |
 
 Decisions:
+- D1 Scope by ground: 
+- D2 Data about others: 
+- D3 File format: 
+- D4 Delivery: 
+- D5 Reply period for the offline route: 
+- D6 Register unavailable: 
 
 Gaps:
 
 ## 20 Show DPO Details
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `contactSource`, `eventLogger`
 
 | Binding | Use in this repo |
 |---|---|
-| `contactSource` | |
 | `contactDisplayPages` | |
 | `rightsResponseTemplates` | |
-| `grievanceChannel` | |
-| `requestRegister` | |
 
 Decisions:
+- D1 Who is the contact: 
+- D2 One contact or per tenant: 
+- D3 Fields: 
+- D4 Where it appears: 
 
 Gaps:
 
 ## 21 Secure SDLC
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `ciSystem`, `securityGate`, `findingTracker`
 
 | Binding | Use in this repo |
 |---|---|
-| `ciSystem` | |
 | `branchProtection` | |
 | `prTemplate` | |
-| `preCommitHooks` | |
-| `securityGate` | |
-| `securityRulesSkill` | |
+| `codeOwners` | |
+| `threatModelDoc` | |
 
 Decisions:
+- D1 Reviewers: 
+- D2 Blocking gates: 
+- D3 Bypass: 
+- D4 Threat model trigger: 
+- D5 CI: 
 
 Gaps:
 
 ## 22 Enable SAST
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `ciSystem`, `securityGate`, `findingTracker`
 
 | Binding | Use in this repo |
 |---|---|
-| `ciSystem` | |
 | `sastTool` | |
+| `iacScanTool` | |
 | `sastConfig` | |
-| `findingTracker` | |
-| `securityRulesSkill` | |
 
 Decisions:
+- D1 Tool: 
+- D2 Rule set: 
+- D3 Gate: 
+- D4 Infrastructure-as-code: 
+- D5 Where findings live: 
 
 Gaps:
 
 ## 23 App Vulnerability Scans
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `ciSystem`, `securityGate`, `findingTracker`
 
 | Binding | Use in this repo |
 |---|---|
-| `ciSystem` | |
 | `scaTool` | |
 | `containerScanTool` | |
 | `dastTool` | |
-| `findingTracker` | |
+| `sbomTool` | |
 | `scanSchedule` | |
 
 Decisions:
+- D1 Tools: 
+- D2 Fix times by severity: 
+- D3 DAST depth: 
+- D4 DAST target: 
+- D5 Frequency: 
 
 Gaps:
 
 ## 24 Perform Security UAT
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `findingTracker`
 
 | Binding | Use in this repo |
 |---|---|
@@ -501,16 +631,25 @@ Status: <Implemented | Partial | Missing | N/A>
 | `testAccounts` | |
 | `securityTestPlan` | |
 | `pentestReports` | |
-| `findingTracker` | |
 | `releaseChecklist` | |
 
 Decisions:
+- D1 Who tests and signs off: 
+- D2 Independent test: 
+- D3 Release blocking: 
+- D4 Test basis: 
 
 Gaps:
 
 ## 25 Enforce TLS 1.2+
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `alertSink`
 
 | Binding | Use in this repo |
 |---|---|
@@ -518,71 +657,182 @@ Status: <Implemented | Partial | Missing | N/A>
 | `hstsSource` | |
 | `serviceTls` | |
 | `dbTls` | |
-| `outboundHttpClient` | |
+| `outboundClients` | |
+| `certManager` | |
 
 Decisions:
+- D1 Where TLS terminates: 
+- D2 Internal hops: 
+- D3 1.3 only or 1.2+: 
+- D4 HSTS scope: 
 
 Gaps:
 
 ## 26 Store Secrets Securely
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `secretStore`, `redactionFilter`
 
 | Binding | Use in this repo |
 |---|---|
-| `secretStore` | |
 | `secretLoader` | |
 | `ciSecretStore` | |
+| `workloadIdentity` | |
 | `secretScanner` | |
-| `keyRotation` | |
+| `secretInventory` | |
 
 Decisions:
+- D1 Static secret or identity: 
+- D2 Secret store: 
+- D3 Delivery to the app: 
+- D4 Rotation: 
 
 Gaps:
 
-## 27 Document Flows
+## 27 Document Data Flows
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `dataInventory`, `recipientRegister`, `purposeRegister`
 
 | Binding | Use in this repo |
 |---|---|
 | `flowMapLocation` | |
-| `personalDataSources` | |
-| `thirdPartyRecipients` | |
 | `prTemplate` | |
 
 Decisions:
+- D1 Location and format: 
+- D2 Granularity: 
+- D3 Purposes, grounds and retention: 
+- D4 Review period: 
+- D5 Transfer check owner: 
 
 Gaps:
 
-## 28 Mask PII
+## 28 Mask PII Outside Production
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: Always.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `dataInventory`, `secretStore`
 
 | Binding | Use in this repo |
 |---|---|
 | `nonProdEnvironments` | |
-| `piiFieldList` | |
 | `maskingTool` | |
 | `seedDataSource` | |
 | `refreshProcedure` | |
+| `piiScanner` | |
 
 Decisions:
+- D1 Synthetic or masked copy: 
+- D2 Who approves a masked refresh: 
+- D3 Real data in a non-prod environment: 
+- D4 Sample size for checks: 
 
 Gaps:
 
 ## 29 Add CAPTCHA
 
-Status: <Implemented | Partial | Missing | N/A>
+Applies when: The product has password sign-in, OTP sending, self sign-up, password reset or a public form. SSO-only products can mark it N/A.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `captchaVerifier`, `rateLimiter`, `secretStore`, `eventLogger`, `alertSink`, `recipientRegister`
 
 | Binding | Use in this repo |
 |---|---|
-| `captchaProvider` | |
-| `captchaVerifier` | |
-| `captchaWidget` | |
 | `captchaPolicy` | |
-| `rateLimiter` | |
+| `captchaWidget` | |
 
 Decisions:
+- D1 Provider: 
+- D2 Per-tenant opt-out: 
+
+Gaps:
+
+## 30 Notify Users of a Breach
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `dataInventory`, `subjectProfile`, `disclosureLog`, `notifier`, `contactSource`, `auditRecorder`, `clockSource`
+
+| Binding | Use in this repo |
+|---|---|
+| `auditLogReader` | |
+| `incidentRegister` | |
+| `breachTemplates` | |
+
+Decisions:
+- D1 Who approves sending: 
+- D2 Channels: 
+- D3 Uncertain scope: 
+- D4 Languages: 
+- D5 Child and guarded-person records: 
+- D6 Follow-up notices: 
+- D7 Dry-run frequency: 
+
+Gaps:
+
+## 31 Run a Rights and Grievance Desk
+
+Applies when: Always for grievances (s.13) and nomination (s.14). Access, correction and erasure requests (s.11–s.12) cover data given with consent or under s.7(a); for data held only on another s.7 ground the desk still records and answers the request (policy).
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `requestRegister`, `identityVerifier`, `purposeRegister`, `erasureQueue`, `contactSource`, `notifier`, `alertSink`, `rateLimiter`, `auditRecorder`, `clockSource`
+
+| Binding | Use in this repo |
+|---|---|
+| `nominationStore` | |
+
+Decisions:
+- D1 Grievance response period: 
+- D2 Period for access, correction and erasure: 
+- D3 Intake channels: 
+- D4 Identity check strength: 
+- D5 Escalation points: 
+- D6 Nominee proof: 
+- D7 Number of nominees: 
+
+Gaps:
+
+## 32 Protect Children's Data
+
+Applies when: The product can collect data about anyone under 18 (including dependants an adult adds) or about a person with disability who has a lawful guardian. Otherwise N/A, with the reason recorded.
+
+Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>
+
+Evidence: 
+
+Shared: `guardianVerifier`, `subjectProfile`, `consentStore`, `purposeRegister`, `dataInventory`, `recipientRegister`, `auditRecorder`
+
+
+Decisions:
+- D1 How age is established: 
+- D2 Parent verification method: 
+- D3 Guardian proof: 
+- D4 Fourth Schedule exemption: 
+- D5 Child declares and no parent consents: 
+- D6 Turning 18: 
+- D7 Dependants added by a parent: 
 
 Gaps:

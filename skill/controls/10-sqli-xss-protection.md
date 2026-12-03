@@ -1,201 +1,133 @@
-# Control 10: SQL Injection and XSS Protection (keep user data from being read as instructions)
+# Control 10: SQL Injection, XSS and CSRF Protection (keep user data from being run as instructions)
 
-**DPDP:** Digital Personal Data Protection Act 2023, Section 8(5) and the Schedule (item 1). DPDP Rules 2025 (G.S.R. 846(E), 13 Nov 2025), Rule 6(1)(b), Rule 6(1)(c), Rule 6(1)(e), Rule 8(3), and commencement under Rule 1(2)–(4). These rows were verified against the official Gazette and Act PDFs for the Auto Logout control (`01-auto-logout/04-research-notes.md`) and carried into `04-research-notes.md` here as R-100, R-101, R-103, R-104. Re-check them against the official text before sign-off. The breach-notification rule is not cited because it has not been opened (R-105, TO VERIFY).
+**DPDP:** s.8(4), s.8(5); r.6(1)(b), r.6(1)(g). A breach that results is notified under s.8(6) and r.7 (see 30).
+**Also:** OWASP ASVS 5.0 V1 (encoding and sanitisation), V2 (validation), V3 (web frontend); OWASP Cheat Sheets (SQL Injection, XSS, DOM XSS, CSRF, CSP, CSV Injection)
 **Type:** Feature
-**Bindings:** `dataAccessLayer`, `identifierMap`, `inputValidator`, `htmlSanitizer`, `outputEncoder`, `urlGuard`, `securityHeaders`, `errorHandler`, `eventLogger`, `dbAccountConfig` (names proposed here; resolve them in `.dpdp-kit/project-bindings.md`)
-**Related controls:** 09 Auto Logout, NN Access control and roles, NN Audit logging and retention, NN File upload handling, NN Secure configuration and dependency upkeep (numbers to be assigned by the kit)
-
-Research basis: `04-research-notes.md` in this folder. The "R-" numbers after each rule point into it. The "D" numbers point into "Decide before building".
+**Applies when:** Always
+**Bindings:** `dataAccessLayer`, `inputValidator`, `htmlSanitizer`, `urlGuard`, `securityHeaders`, `csrfGuard`, `eventLogger`, `redactionFilter`
+**Related controls:** 07 Role-based access (database account privileges), 09 Auto logout, 12 Rate limits, 13 CRUD logs, 15 Log retention, 19 Downloadable data, 22 SAST, 24 Security UAT, 25 TLS, 30 Breach notice
 
 ## Requirement
 
-What the law asks: A Data Fiduciary must protect personal data in its control, including data processed for it by a Data Processor, by taking reasonable security safeguards to prevent a personal data breach (Act, Section 8(5)). Rule 6(1) sets a minimum list that includes measures to control access to the computer resources used (6(1)(b)), visibility of access to personal data through logs, monitoring and review to detect and investigate unauthorised access (6(1)(c)), and keeping those logs for one year unless another law requires more (6(1)(e)). Rule 8(3) requires logs of processing to be kept for at least one year. A breach of the Section 8(5) duty can attract a penalty of up to ₹250 crore (Schedule, item 1). The law does not mention SQL injection or cross-site scripting. This control is one technical safeguard that supports the duty, and the mapping to Rule 6(1) clauses is an interpretation (see D9).
-
-What the control means in the app: Data typed by a user, read from a file, or received from another system is only ever treated as data. It never becomes part of a database command, a page's script, or a template. Names of columns and sort fields come from fixed choices the application controls. Rich text is cleaned by a maintained library before it is shown. Errors show nothing about the database. An auditor can see the rules enforced in code, the headers delivered, the rejected attempts logged, and test results.
+What the law asks: the fiduciary takes "appropriate technical and organisational measures" (s.8(4)) and "reasonable security safeguards to prevent personal data breach" (s.8(5)), including measures "to control access to the computer resources" (r.6(1)(b)) and technical and organisational measures to make the safeguards work (r.6(1)(g)). The law does not name injection, XSS or CSRF; this control is one such safeguard.
+What the control means in the app: input from users, files and other systems is only ever data. It never becomes part of a query, a script, a template or a spreadsheet formula, and a third-party site cannot make a signed-in browser change state. An auditor sees the rules in code, the headers on responses, rejected attempts in the log, and passing tests.
 
 ## Decide before building
 
-Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md` under "Decisions". The sources disagree or say nothing on these points (research notes, section 16).
-
-- **D1 Column, table and sort names from a request** (R-36, R-38, R-41). Options: a fixed list per endpoint / any real column of the entity (a metadata check) / a metadata check minus a list of sensitive columns. Default if the team has no preference: a fixed list per endpoint, because OWASP names it the primary defence and a metadata check lets callers search and sort on every column. Also decide how the rule applies to raw-fragment features of the data access library (the OWASP sheet does not name them; applying the rule is an inference).
-- **D2 Where to sanitise rich text** (R-02, R-09, R-52, R-64). Options: at output only / on save only / both. Default if the team has no preference: at output always, plus on save when the content leaves the app (emails, exports), because output is the last step before the browser and a save-time pass covers a render site someone forgets.
-- **D3 CSP rollout** (R-24, R-84). Options: enforce a full policy now / enforce the safe subset (`object-src`, `base-uri`, `frame-ancestors`) now and run the script policy in report-only mode first / report-only only. Default if the team has no preference: enforce the safe subset now and run the script policy report-only with reporting switched on, then enforce, because OWASP calls report-only a precursor and a full policy can break pages that nobody has audited.
-- **D4 Target ASVS level** (R-24, R-27). Options: L1 / L2 / L3. Default if the team has no preference: L2, because the data is sensitive personal data. Several header rules differ by level (CSP is L2, CSP reporting is L3).
-- **D5 Log retention and scope** (R-103, R-107). Options: keep security and rejected-input events 365 days / 180 days / follow written legal advice. Default if the team has no preference: 365 days, because it satisfies the longest of the three sources. Confirm whether rejected-input events count as "logs of processing" under Rule 8(3).
-- **D6 Status of cheat-sheet rules** (research notes, section 16 item 6). Options: every MUST in this card is binding / only ASVS-backed rules are binding and the rest are advice. Default if the team has no preference: every MUST is binding, because the card is the team's own standard and mixed levels are hard to audit.
-- **D7 Editions to cite.** Options: WSTG v4.2 / WSTG Latest (dev) / wait for v5.0. For CSP: cite OWASP and ASVS for requirements and CSP3 only for directive meaning. Default if the team has no preference: WSTG v4.2 and OWASP/ASVS, because v4.2 is the canonical edition and CSP3 is a Working Draft (R-93, R-99).
-- **D8 Target ASVS version.** Options: v5.0.0 / a later tag. Default if the team has no preference: v5.0.0, because it is the version the research used.
-- **D9 DPDP clause mapping** (R-101, R-102). Options: map to Rule 6(1)(b) access control and 6(1)(c) logging only / also claim 6(1)(a) data security measures. Default if the team has no preference: map to (b) and (c) and mention (a) as an interpretation, because the text does not name injection controls. Confirm with legal advice.
-- **D10 Trusted Types** (R-70). Options: required / recommended later / out of scope. Default if the team has no preference: recommended later, because OWASP says "where supported" and it needs refactoring of every script that writes HTML.
-- **D11 Scope of "injection"** (research notes, section 16 item 11). Options: SQL and XSS only / SQL, XSS, template and spreadsheet-export injection / every injection class in ASVS V1. Default if the team has no preference: SQL, XSS, template and spreadsheet-export injection, because those are the ones that appear in this kind of app. The template-injection and spreadsheet-export rules apply only if this default or wider is chosen.
-- **D12 Exceptions** (research notes, section 16 item 12). Options: no exceptions / written exception approved by the security owner, time-limited and logged / team lead approval. Default if the team has no preference: a written, time-limited exception approved by the security owner and kept in a register, because no source covers this and an auditor will ask.
-- **D13 Depth of injection testing** (R-89). Options: harmless probes only / harmless probes plus an automated scanner in a test environment / the full WSTG technique list (UNION, time delay, out-of-band) in a test environment. Default if the team has no preference: harmless probes plus an automated scanner, in non-production only, because the aggressive techniques risk damaging data.
-- **D14 Validation approach** (R-16, R-48, R-49). Options: a schema or type check on every input / a schema check plus an explicit allow list for names and fixed-choice fields. Default if the team has no preference: both, because a type check proves "a string", not "one of the allowed values".
-- **D15 Routes that bypass the shared validation layer.** Options: bring them under the shared layer / validate each by hand and record it. Default if the team has no preference: bring them under the shared layer, because hand validation drifts.
+Ask the user; do not guess. Record the answers in `.dpdp-kit/project-bindings.md` under "Decisions".
+- **D1 Sort and filter names from a request** — options: a fixed list per endpoint / any column of the entity / any column minus a deny list. Default: a fixed list per endpoint, because it is the OWASP primary defence and stops callers sorting or filtering on sensitive columns.
+- **D2 Where rich text is sanitised** — options: at output / on save / both. Default: at output always, plus on save when content leaves the app (email, export), because output is the last step before the browser.
+- **D3 CSP rollout** — options: enforce the strict policy now / report-only for one release, then enforce / report-only indefinitely. Default: report-only for one release with reports watched, then enforce, because an unaudited page can break. Report-only indefinitely is not allowed.
+- **D4 CSRF defence for cookie sessions** — options: synchroniser token / signed double-submit token bound to the session / `Origin` (or `Sec-Fetch-Site`) check only. Default: synchroniser token plus the `Origin` check, because the token covers old browsers and the check costs nothing.
+- **D5 Serving user uploads** — options: download only (`Content-Disposition: attachment`) / a separate sandbox origin for inline preview. Default: download only, because an inline SVG or HTML on the app origin runs script.
+- **D6 Exceptions** — options: none / written, time-limited, approved by the security owner and kept in a register. Default: the register, because an auditor will ask how exceptions are controlled.
+- **D7 Request body limits** — options: one global limit / per route class. Default: 1 MB for JSON and form bodies, 100 KB for sign-in, OTP and reset bodies, JSON nesting depth 32, uploads limited per route to the largest file the feature needs (policy), because a parser that reads first and checks later can be exhausted.
 
 ## Rules
 
-**Database access**
-- Every database query MUST send user-influenced values to the database as bound parameters and NEVER inside the query text. (R-06, R-35, R-46)
-- Query text MUST NEVER be built by joining untrusted text, including in search, reports, exports, imports and batch jobs. (R-06, R-35, R-44)
-- A table, column or sort name that comes from a request MUST be replaced with a value from a fixed set the application controls, and the request text MUST NEVER be placed in the query. (R-07, R-36, R-38; see D1)
-- Sort direction MUST be mapped to the literal `ASC` or `DESC`, and the request text MUST NEVER be appended. (R-36)
-- Manual escaping MUST NEVER be the only defence for a value or a name. (R-07, R-37)
-- Raw-query and raw-fragment features of any data access library MUST follow the same rules as hand-written queries. (R-06, R-41; see D1)
-- Dynamic query text built inside a stored procedure MUST bind its values and take names from fixed mappings. (R-40, R-47)
-- Parameter binding MUST be done by the database driver on the server and NEVER by joining text in a client library. (R-46)
-- Values read from stored data, other services or files MUST receive the same query handling as request values. (R-44)
-- The application's database account MUST NEVER have administrator rights, and each application MUST use its own account with only the rights it needs. (R-42)
+**Queries**
+- Every value in a SQL query MUST be a bound parameter of the driver or ORM, never concatenated or interpolated into the query text. Client-side parameterisation by the driver is acceptable. (OWASP)
+- Raw-query and raw-fragment ORM APIs, dynamic SQL in stored procedures, and values read from storage, files or other services MUST follow the same rule. Database account privileges: see 07. (ASVS 5.0 V1)
+- A table, column or sort name from a request MUST be mapped to a value from a fixed set, and sort direction to the literal `ASC` or `DESC`. (OWASP; see D1)
+- A NoSQL or ORM filter MUST accept only scalar values of the expected type for user fields, so `{"$ne": null}`, `$where`, `$regex` and similar operator objects are rejected. (OWASP)
 
 **Validation**
-- Every input that affects a business or security decision MUST be validated on the server against an allow list of values, patterns or ranges. (R-16, R-17, R-48; see D14)
-- Client-side validation MUST NEVER be the only validation. (R-17, R-50)
-- A request that fails validation MUST be rejected with a client error, and the system MUST NEVER continue with partly validated data. (R-51, R-34)
-- Query-string, path and header inputs MUST pass through the same validation mechanism as body fields. (R-16, R-17; see D15)
-- Request size and parser limits MUST be set before the body is parsed. (R-53)
-- Every input entry point MUST be listed in an inventory with its validation rule and owner. (R-15, R-89)
+- Every input location (body, query, path, header, upload, import) MUST be validated on the server against a schema with types, lengths and allowed values; failure returns a client error and stops processing, and an exception inside the validator also denies (fail closed). Validation at a gateway alone does not count. (ASVS 5.0 V2)
+- Body size, nesting depth and upload limits MUST follow D7 and be enforced before the body is parsed; an oversized body gets `413`. Rate limits: see 12. (policy; ASVS 5.0 V2)
 
 **Output and the browser**
-- Untrusted data MUST be encoded for the context where it is written: HTML body, attribute, JavaScript, URL or CSS. (R-03, R-05, R-62)
-- Output encoding MUST be the last step before the data reaches the interpreter. (R-02)
-- Untrusted data MUST be decoded only once. (R-01)
-- Text MUST be written to a page with functions that treat it as text. (R-20, R-65, R-73)
-- Untrusted data MUST NEVER be written to an HTML-writing sink unless it was sanitised first. (R-65, R-75)
-- Untrusted data MUST NEVER be passed to dynamic code evaluation. (R-10, R-76)
-- Untrusted URLs MUST be limited to safe protocols and MUST NEVER allow `javascript:` or `data:`. (R-04, R-62, R-66)
-- User-supplied HTML MUST be sanitised with a maintained sanitiser library before it is put into a page. (R-09, R-52, R-64; see D2)
-- Sanitised HTML MUST NEVER be changed after sanitising. (R-64)
-- The sanitiser library MUST be kept up to date on a defined schedule. (R-64)
-- Raw HTML inside markdown or other scriptable content MUST be sanitised or disabled. (R-12)
-- Templates MUST NEVER be built from untrusted input, and values inserted into templates MUST be escaped by the template engine. (R-13)
-- Event handlers MUST NEVER be built from strings. They MUST be attached with functions. (R-67, R-77)
-- Previews of untrusted HTML MUST run in a frame with every sandbox restriction on. (R-19)
-- Spreadsheet exports MUST escape field values that start with `=`, `+`, `-`, `@`, a tab or a null. (R-08; applies if D11 includes it)
+- Untrusted data MUST be encoded for its output context (HTML body, attribute, JavaScript, URL, CSS) by the template engine, and templates MUST NOT be built from untrusted input. (OWASP)
+- Untrusted data MUST NOT reach an HTML sink or escape hatch unless sanitised by `htmlSanitizer`: `innerHTML`, `outerHTML`, `insertAdjacentHTML`, `document.write`, React `dangerouslySetInnerHTML`, Vue `v-html`, Angular `bypassSecurityTrust*`, Jinja/Django `|safe`, and raw HTML passed through a Markdown renderer. Sanitised HTML MUST NOT be modified, re-parsed or concatenated after sanitising. (OWASP)
+- Untrusted data MUST NOT reach `eval`, `new Function`, string `setTimeout`/`setInterval` or string event handlers. (OWASP)
+- DOM-XSS sources (`location.hash`, `location.search`, `document.referrer`, `window.name`, `postMessage` data) MUST be treated as untrusted, and a `message` handler MUST check `event.origin`. (OWASP)
+- User-supplied links MUST be limited to `https:` and `mailto:`. (policy)
+- Uploaded SVG, HTML and XML MUST NOT be served inline from the app origin; a preview of untrusted HTML runs only on the sandbox origin or in an `<iframe sandbox>` with no allowances. (OWASP; see D5)
+- Every response MUST carry `X-Content-Type-Options: nosniff` and a correct `Content-Type`; JSON is sent as `application/json`, never `text/html`. (ASVS 5.0 V3)
+- Spreadsheet and CSV exports MUST prefix a single quote to any cell that starts with `=`, `+`, `-`, `@`, tab (0x09) or carriage return (0x0D). (OWASP)
 
 **Headers**
-- A `Content-Security-Policy` header MUST be present on every response and MUST include `object-src 'none'` and `base-uri 'none'`. (R-24, R-83; see D3)
-- Every response MUST carry the CSP `frame-ancestors` directive. (R-26)
-- Every response MUST carry `X-Content-Type-Options: nosniff`. (R-25)
-- Every response MUST carry `Strict-Transport-Security` with a `max-age` of at least one year. (R-23)
-- The CSP header MUST specify a reporting location that someone monitors. (R-27, R-85; L3, see D4)
-- Cookies not meant for scripts MUST be marked HttpOnly. (R-22)
-- CSP MUST NEVER be the only defence against XSS. (R-68, R-80, R-95)
+- Every HTML response MUST carry a strict CSP: `script-src` with a per-response nonce or hashes plus `'strict-dynamic'`, no `'unsafe-inline'` or `'unsafe-eval'`, `object-src 'none'`, `base-uri 'none'` (or `'self'`), and `frame-ancestors`, with reports sent to a monitored endpoint. HSTS: see 25. Cookie flags: see 09. (OWASP; see D3)
+
+**CSRF (cookie-based sessions)**
+- A state-changing request MUST NOT use `GET` or `HEAD`, and on a cookie session MUST pass a `SameSite` cookie (see 09) and also a synchroniser token, a session-bound double-submit token, or an `Origin` check against an allow list. (OWASP; see D4)
+- CORS MUST NOT reflect an arbitrary `Origin` with `Access-Control-Allow-Credentials: true`. (ASVS 5.0 V3)
 
 **Errors and logging**
-- Error responses MUST NEVER contain stack traces, query text, secrets or tokens, and MUST be a generic message. (R-33, R-57)
-- A failure inside validation or query building MUST deny the request and MUST NEVER let it proceed. (R-34)
-- Rejected input and attempts to bypass validation MUST be logged with event type, time and request identifier. (R-31)
-- Logs MUST NEVER contain full rejected input bodies, secrets or unmasked personal data. (R-30, R-55)
-- Untrusted values written to logs MUST be encoded to prevent log injection. (R-32)
-- Security event logs MUST be kept for at least one year, and at least 180 days within India. (R-101, R-103, R-107; see D5)
+- Error responses MUST be generic and MUST NOT contain stack traces, query text, driver messages, secrets or tokens. (ASVS 5.0 V16)
+- Rejected input and CSRF failures MUST be logged through `eventLogger` with the canonical fields (see 13), without the raw input, and with untrusted text encoded to stop log injection. Retention: see 15. (ASVS 5.0 V16)
 
 ## Implementation steps
 
-1. **Inspect the target project and report back before changing anything.** Report: frontend framework, backend framework, data access library, database, template engine, HTML sanitiser, markdown and rich-text libraries, where security headers are set (application, gateway or CDN), and how errors are returned. Resolve each binding in `.dpdp-kit/project-bindings.md`. List every input entry point (forms, query strings, headers, uploads, imports, integrations, batch jobs) into the inventory. Then ask the user the "Decide before building" questions, one by one, and record the answers.
-2. Build `inputValidator` as a single shared layer that runs on every input location (body, query, path, header). Reject on failure with a client error. Set size and parser limits before parsing.
-3. Route all database access through `dataAccessLayer` so every value is bound. Search the code for queries built from text and replace each one.
-4. Build `identifierMap` per endpoint, following D1, for every request-supplied table, column and sort name, and map sort direction to the literals `ASC` and `DESC`.
-5. Search every raw-query and raw-fragment use and make it follow steps 3 and 4. Add a static analysis rule that flags string-built queries, so new ones fail the build.
-6. Create one `htmlSanitizer` wrapper around the chosen maintained library and make every place that inserts HTML use it. Add a static analysis rule that flags direct HTML-writing sinks, dynamic code evaluation and string-built event handlers.
-7. Create `urlGuard` that allows only the safe protocols and use it wherever a URL is written to a page, a link or a navigation.
-8. Set the headers in `securityHeaders` at the delivery point found in step 1, following D3 and D4. Check with a request that every response (pages, API, errors, redirects) carries them.
-9. Set `errorHandler` globally to return a generic message and send detail to the log only. Make validation and query failures deny the request.
-10. Add logging through `eventLogger` for rejected input and bypass attempts, with no full bodies or personal data, with encoding for untrusted values, and with retention set from D5.
-11. Set `dbAccountConfig` so each application has its own account with only the rights it needs and no administrator rights.
-12. Put the sanitiser and data access libraries on an update schedule with automated alerts.
-13. Turn each line under "Verify" into an automated or manual test.
-14. **Produce a compliance report:** a table with one row per rule (rule text, status of Met / Partly met / Not met / Not applicable, and the file or setting that proves it, with line numbers where code is involved), plus the recorded answers to D1 to D15 and a list of rules marked "pending decision". Do not mark a rule Met without evidence.
+1. Inspect the project and report: frameworks, data access library, template engine, sanitiser, where headers are set, how sessions are carried (cookie or header), and every input entry point. Resolve bindings in `.dpdp-kit/project-bindings.md`, then ask D1–D7.
+2. Route all database access through `dataAccessLayer`. Search for string-built queries, raw fragments and NoSQL filters built from request objects; fix each. Add a SAST rule (see 22).
+3. Put `inputValidator` in front of every route for every input location, with size limits before parsing. Wrap the chosen sanitiser in `htmlSanitizer`; make every escape hatch listed in the Rules go through it. Add `urlGuard` wherever a URL is written to a page.
+4. Set `securityHeaders` at the delivery point (strict CSP with a fresh nonce per response, `nosniff`, `Content-Type`, upload serving per D5), and add `csrfGuard` to every state-changing cookie-session route (D4).
+5. Add a global error handler that returns a generic message and logs through `eventLogger` with `redactionFilter` applied. Escape formula characters in every export.
 
 ## Correct pattern
 
 ```typescript
-// Values are bound. Names come from a fixed map. Direction is a literal.
-const SORTABLE = { name: "customer_name", created: "created_at" } as const;
-
-async function listCustomers(db: Db, q: { sortBy?: string; dir?: string; term?: string }) {
+// Illustrative TypeScript: adapt to the host stack using the bindings.
+const SORTABLE = { name: "display_name", created: "created_at" } as const;
+async function listCustomers(q: { sortBy?: string; dir?: string; term?: string }) {
   const column = SORTABLE[q.sortBy as keyof typeof SORTABLE] ?? SORTABLE.created; // fixed set
   const direction = q.dir === "desc" ? "DESC" : "ASC";                           // literal
-  const sql = `SELECT id, customer_name FROM customers
-               WHERE customer_name ILIKE $1 ORDER BY ${column} ${direction}`;    // only fixed text
-  return db.query(sql, [`%${q.term ?? ""}%`]);                                   // value bound
+  return dataAccessLayer.query(
+    `SELECT id, display_name FROM customers WHERE display_name ILIKE $1 ORDER BY ${column} ${direction}`,
+    [`%${q.term ?? ""}%`],                                                       // value is bound
+  );
 }
-
-// Text is written as text. HTML is sanitised once, then left alone.
-element.textContent = untrustedName;
-element.innerHTML = htmlSanitizer.clean(untrustedRichText);
-
-// URLs: safe protocols only.
-const href = urlGuard.allow(untrustedUrl, ["https:", "http:", "mailto:"]) ?? "#";
-
-// Errors: generic to the caller, detail to the log.
-function onError(err: Error, req: Req, res: Res) {
-  eventLogger.error({ requestId: req.id, kind: err.name });   // no query text, no body
-  res.status(err instanceof ValidationError ? 400 : 500).json({ message: "Request could not be processed." });
+async function findByEmail(body: unknown) {
+  const { email } = inputValidator.parse(body, { email: { type: "string", max: 254 } }); // rejects { $ne: null }
+  return dataAccessLayer.findOne("users", { email });
+}
+function render(el: HTMLElement, link: HTMLAnchorElement, name: string, richText: string, url: string) {
+  el.textContent = name;                                                // text as text
+  el.insertAdjacentHTML("beforeend", htmlSanitizer.clean(richText));    // sanitised once
+  link.href = urlGuard.allow(url, ["https:", "mailto:"]) ?? "#";
+}
+function csvCell(v: string): string {
+  const safe = /^[=+\-@\t\r]/.test(v) ? `'${v}` : v;                    // formula injection
+  return `"${safe.replace(/"/g, '""')}"`;
 }
 ```
 
 ## Bad pattern
 
 ```typescript
-// BAD: the sort name and the value are joined into the query text.
-const sql = "SELECT * FROM customers WHERE customer_name LIKE '%" + term + "%' ORDER BY " + req.query.sortBy;
-
-// BAD: "cleaning" by removing bad words. A deny list is easy to get around.
-const cleaned = comment.replace(/<script>/gi, "");
-element.innerHTML = cleaned;
-
-// BAD: trusting that input is safe because the form checked it in the browser.
-if (clientSideCheckPassed) { saveWithoutServerValidation(body); }
-
-// BAD: the error response shows the database message.
-res.status(500).json({ error: err.message, query: failedSql });
+// Illustrative TypeScript: adapt to the host stack using the bindings.
+// BAD: the value and the sort name are concatenated into the query text.
+const sql = "SELECT * FROM customers WHERE name LIKE '%" + term + "%' ORDER BY " + sortBy;
+// BAD: the request body goes straight into a NoSQL filter; { "password": { "$ne": null } } logs anyone in.
+const user = await db.collection("users").findOne({ email: req.body.email, password: req.body.password });
+// BAD: a framework escape hatch with unsanitised user content.
+const Bio = ({ bio }: { bio: string }) => <div dangerouslySetInnerHTML={{ __html: bio }} />;
+// BAD: a CSP that allows inline script protects nothing against XSS.
+res.setHeader("Content-Security-Policy", "script-src 'self' 'unsafe-inline'");
+// BAD: the error shows the driver message and the query.
+res.status(500).json({ error: err.message, query: sql });
 ```
 
 ## Verify
 
-Run only in a test environment you own or have written permission to test (D13).
+Run injection tests only in a non-production environment you own or have written permission to test (see 24).
 
-- [ ] A search term containing a single quote returns a normal result or an empty list, never a database error. (positive)
-- [ ] A sort field that is not in the fixed set falls back to the default order or is rejected, with no database error. (negative)
-- [ ] A sort field with a space or punctuation after a valid name is rejected or falls back. (negative)
-- [ ] A sort direction other than `ASC` or `DESC`, an empty one and a lowercase one are rejected or normalised. (negative and edge)
-- [ ] A filter key with a dotted unknown alias is rejected or ignored with no database error. (negative)
-- [ ] The same inputs give the same safe result through the gateway and directly to the service. (edge)
-- [ ] An unknown field and an over-long value in a request body are rejected with a client error. (negative)
-- [ ] A route that takes only query or path parameters rejects an invalid value the same way as a body field. (negative)
-- [ ] An oversized request body is refused before parsing. (edge)
-- [ ] A rich text field keeps bold text and removes an image error handler, a script tag and an iframe. (positive and negative)
-- [ ] Every other rich text field and preview in the app gives the same result. (edge)
-- [ ] A `javascript:` link in a field is removed or made inert. (negative)
-- [ ] A variable containing angle brackets shows as text in an email or template output. (positive)
-- [ ] A preview of HTML containing a script does not run it. (negative)
-- [ ] A URL returned by another service that is not `https` is not opened or written into a page. (negative)
-- [ ] Markdown containing raw HTML shows as text or is cleaned. (negative)
-- [ ] The main page and an API response both carry the CSP, `nosniff`, `frame-ancestors` and HSTS headers. (positive)
-- [ ] An error page and a redirect response carry the same headers. (edge)
-- [ ] A deliberate inline script in a test build is reported in the browser console or the report endpoint. (positive)
-- [ ] The CSP report location receives a report during the test and someone is assigned to read it. (positive)
-- [ ] An error caused by bad input shows a generic message, with no query text or stack trace. (negative)
-- [ ] A forced failure in validation denies the request. (negative)
-- [ ] A rejected request appears in the log with type, time and request identifier. (positive)
-- [ ] The log line for a rejected request does not contain the body, secrets or personal data. (negative)
-- [ ] A rejected value containing a line break does not create a fake log entry. (edge)
-- [ ] The log retention setting is at least 365 days and at least 180 days in India. (positive)
-- [ ] The application's database account cannot create or drop tables or read system tables. (negative)
-- [ ] A static analysis run fails on a query built from text and on a direct HTML-writing sink added in a test commit. (negative, steps 5, 6)
-- [ ] The sanitiser library version is current according to the update schedule. (positive)
-- [ ] The input inventory lists every entry point found by searching the code. (edge)
+- [ ] A search term with `' OR 1=1--` returns a normal or empty result, never a database error; a grep for `+` or `${` inside SQL text finds only fixed-map names. A sort field not in the fixed set, or an unknown direction, is rejected or falls back to the default.
+- [ ] A login or lookup body with `{"$ne": null}`, `{"$regex": ".*"}` or `$where` is rejected with 400. A value stored earlier as `'; DROP TABLE x;--` causes no error when a report or job reads it.
+- [ ] An unknown field, a wrong type and an over-long value in body, query, path and header are each rejected with 400; a body over the D7 limit, or nested deeper than D7, gets `413` or `400` before parsing. The same bad values sent straight to the service, bypassing the gateway, are rejected the same way; a validator forced to throw denies the request.
+- [ ] A rich text field keeps bold text and removes `<script>`, `<img onerror>` and `<iframe>`; so does Markdown containing raw `<img src=x onerror=alert(1)>`. No code changes sanitiser output before it is inserted (code review).
+- [ ] A name containing `<b>` and `{{7*7}}` shows as literal text in pages and emails. A grep for `dangerouslySetInnerHTML`, `v-html`, `bypassSecurityTrust`, `|safe`, `innerHTML`, `eval(` and `new Function` finds only calls fed by `htmlSanitizer` or none.
+- [ ] A page opened with `#<img src=x onerror=alert(1)>` does not run script; a `postMessage` from another origin is ignored.
+- [ ] Links set to `javascript:alert(1)`, `data:text/html,...` and `http://` are made inert. An uploaded SVG containing `<script>` does not run on the app origin; an API response has `Content-Type: application/json`, and every response (page, API, error, download) has `nosniff`. A preview of an uploaded HTML file with a script does not run it on the app origin.
+- [ ] An export with a cell `=HYPERLINK("http://x")`, `+1`, `-1`, `@SUM`, a leading tab or CR opens as text in a spreadsheet.
+- [ ] The CSP on the main page, an error page and a redirect has a nonce or hash, `'strict-dynamic'`, `object-src 'none'`, `base-uri` and `frame-ancestors`, and no `unsafe-inline` or `unsafe-eval`; a test inline script without the nonce is blocked and reported.
+- [ ] A cross-site form POST to a state-changing route with the session cookie but without the token (or with a foreign `Origin`) gets 403.
+- [ ] No `GET` route changes state (route list review), and `Origin: https://evil.example` is not reflected with credentials allowed.
+- [ ] A query error shows a generic message with no SQL, driver text or stack trace. A rejected request appears in the log with canonical fields, without the raw input; an input containing a newline creates no fake log line.
 
 ## Evidence for audit
 
-- The input entry-point inventory, with validation rule and owner for each entry.
-- The recorded answers to D1 to D15 from `.dpdp-kit/project-bindings.md`, with who decided and when.
-- The compliance report from the last implementation step (rule, status, file).
-- Test run output for every "Verify" item, with request and response captures (secrets removed) for the injection and XSS tests.
-- A header capture from the main page, an API response, an error response and a redirect.
-- A sample of rejected-input log lines (no bodies, no personal data), and the retention setting.
-- Static analysis configuration and a failing run showing it catches string-built queries and unsafe HTML sinks.
-- The sanitiser and data access library versions with the update schedule.
-- The database account list showing each application's own account and rights.
-- The exceptions register, if any exceptions were approved (D12).
-- A screenshot or capture of the CSP report receiving a test report.
+- The input entry-point inventory and the decisions D1–D7 from `.dpdp-kit/project-bindings.md`.
+- SAST configuration (see 22) and a failing run on a string-built query and an unsanitised escape hatch.
+- Header captures (page, API, error, redirect) and test output for every Verify item, with secrets removed.
+- A sample of rejected-input log lines, a CSP report received during testing, and the exceptions register (D6).

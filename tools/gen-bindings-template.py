@@ -9,6 +9,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 CONTROLS = ROOT / "skill" / "controls"
 OUT = ROOT / "templates" / "project-bindings.md"
+CONVENTIONS = ROOT / "skill" / "reference" / "conventions.md"
 
 HEADER = """# Project Bindings — <project name>
 
@@ -18,7 +19,10 @@ Generated from the control files; regenerate with `python3 dpdp-kit/tools/gen-bi
 How to fill it in:
 - `Use in this repo`: file path, service, config key, document or console setting.
 - Missing: write `none — build it`. Not applicable: `n/a — <reason>`. Not visible from the repo: `not verified — <where to check>`.
-- Record every answer to a control's "Decide before building" question under that control's **Decisions**.
+- Record every answer to a control's "Decide before building" question on its line under **Decisions**.
+  Legal values (`TBD — owner`) need the name of the person who decided, and the date.
+- Shared bindings (used by several controls) are bound once in the first table; each control lists only its own.
+- `Evidence:` is the path, test or CI run that proves the status (E1 code / E2 test / E3 run, see SKILL.md).
 - Write the date and branch you verified against at the top; re-verify after large changes.
 
 Verified against: <branch>, <date>
@@ -42,17 +46,47 @@ def bindings_of(text: str) -> list[str]:
     return seen
 
 
+def shared_bindings() -> list[str]:
+    text = CONVENTIONS.read_text()
+    section = text.split("## Shared binding names", 1)[1].split("\n## ", 1)[0]
+    names = []
+    for row in re.findall(r"^\| (`[^|]+`) \|", section, re.M):
+        names += re.findall(r"`([A-Za-z][A-Za-z0-9]*)`", row)
+    return names
+
+
 def main() -> None:
-    parts = [HEADER]
-    for f in sorted(CONTROLS.glob("[0-9][0-9]-*.md")):
+    shared = shared_bindings()
+    files = sorted(CONTROLS.glob("[0-9][0-9]-*.md"))
+    used = {b for f in files for b in bindings_of(f.read_text())}
+    parts = [HEADER, "## Shared bindings\n\n| Binding | Use in this repo |\n|---|---|\n"]
+    for b in shared:
+        if b in used:
+            parts.append(f"| `{b}` | |\n")
+    parts.append("\n")
+    for f in files:
         text = f.read_text()
         title = re.match(r"# Control (\d+): ([^(\n]+)", text)
         num, name = title.group(1), title.group(2).strip()
-        parts.append(f"## {num} {name}\n\nStatus: <Implemented | Partial | Missing | N/A>\n\n")
-        parts.append("| Binding | Use in this repo |\n|---|---|\n")
-        for b in bindings_of(text):
-            parts.append(f"| `{b}` | |\n")
-        parts.append("\nDecisions:\n\nGaps:\n\n")
+        applies = re.search(r"^\*\*Applies when:\*\*\s*(.*)$", text, re.M)
+        parts.append(f"## {num} {name}\n\n")
+        if applies and applies.group(1).strip().lower() != "always":
+            parts.append(f"Applies when: {applies.group(1).strip()}\n\n")
+        parts.append("Status: <Implemented | Partial | Missing | Not verifiable | N/A — reason>\n\n")
+        parts.append("Evidence: \n\n")
+        own = [b for b in bindings_of(text) if b not in shared]
+        shared_here = [b for b in bindings_of(text) if b in shared]
+        if shared_here:
+            parts.append("Shared: " + ", ".join(f"`{b}`" for b in shared_here) + "\n\n")
+        if own:
+            parts.append("| Binding | Use in this repo |\n|---|---|\n")
+            for b in own:
+                parts.append(f"| `{b}` | |\n")
+        decisions = re.findall(r"^- \*\*(D\d+) ([^*]+)\*\*", text, re.M)
+        parts.append("\nDecisions:\n")
+        for d, topic in decisions:
+            parts.append(f"- {d} {topic.strip()}: \n")
+        parts.append("\nGaps:\n\n")
     OUT.parent.mkdir(exist_ok=True)
     OUT.write_text("".join(parts).rstrip() + "\n")
     print(f"wrote {OUT.relative_to(ROOT)}")

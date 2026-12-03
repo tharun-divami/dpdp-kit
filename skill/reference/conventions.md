@@ -1,0 +1,232 @@
+# Kit conventions: owners, shared bindings, default values
+
+Every control follows this file. When two controls touch the same topic, the **owner** states the rule and the
+number; the other control writes "see NN" and does not restate it.
+
+## Owner table
+
+| Topic | Owner | Others refer to it |
+|---|---|---|
+| Notice content, versions, languages, re-notice; the notice's data list comes from `purposeRegister`; the stored language choice | 01 | 02, 03, 04, 05, 29 |
+| Consent capture, consent record and its fields, proof (s.6(10)), Consent Manager intake | 02 | 03, 04, 19, 32 |
+| Withdrawal: stop processing, tell processors, then hand over to erasure | 03 | 04, 17 |
+| `purposeRegister`, purpose check at use, legitimate-use ground (s.7), objection to s.7(a), `disclosureLog` | 04 | 02, 05, 19, 27, 32 |
+| Data minimisation, field allow-lists and unknown-field handling, field-level encryption of high-risk fields | 05 | 07, 08, 19, 28 |
+| Authentication: passwords, MFA, step-up, account recovery, account linking (issuer+subject), session ID renewal at login | 06 | 09, 11, 12 |
+| Authorisation: deny by default, object and query scoping, **object-level** denials answered with the same 404 as missing (function-level denials are 403), least-privilege database accounts, self vs on-behalf access | 07 | 08, 10, 19 |
+| Identifiers: one ID per actor, no shared human accounts, opaque IDs in URLs, logs and tokens; audit records about erased people | 08 | 07, 11, 13 |
+| Session lifetime: idle and absolute timeouts, logout, cookie flags | 09 | 06, 11 |
+| Injection, XSS, CSRF, CSP, CSV/formula injection, request body limits | 10 | 09, 11, 12, 19 |
+| OAuth/OIDC client flow (PKCE, state, redirects), token format, lifetime, storage, claims in tokens the product issues | 11 | 06, 08, 09, 26 |
+| **Every number for attempts, lockout, throttling, OTP and CAPTCHA (which endpoints, when, degraded mode, response)**; rate-limit policy names | 12 | 06, 14, 19, 29, 31 |
+| The closed `eventType` list and the **canonical log fields** | 13 | all |
+| Failed-attempt events (which ones, `failureCategory`); `identifierHasher` | 14 | 08, 12, 16 |
+| **Log retention periods, the CERT-In 180-day and India-location rule, clock sync, log integrity, who may read retained logs** | 15 | 02, 03, 13, 14, 16 |
+| Shipping logs to the SIEM; **detection and alert thresholds** | 16 | 07, 13, 14, 15, 30 |
+| **Erasure, the r.8(3) one-year minimum for personal data, inactivity erasure (r.8(1)–(2))**, `retentionSchedule` for data classes, `legalHoldRegister` | 17 | 03, 04, 05, 08, 15, 24, 31 |
+| Correction, completion, updating (s.12(1)–(2)), accuracy (s.8(3)) | 18 | 31 |
+| Access summary and "download my data" (s.11) | 19 | 31 |
+| Published contact (s.8(9), r.9), contact included in every rights response | 20 | 01, 30, 31 |
+| CI security gates (umbrella) | 21 | 22, 23 |
+| SAST | 22 | 21 |
+| SCA, container and DAST scans, SBOM | 23 | 21, 24 |
+| Security testing before release | 24 | 21 |
+| TLS for every hop | 25 | 11 |
+| Secrets and signing-key storage | 26 | 08, 11, 14, 21 |
+| `dataInventory` and `recipientRegister`: format, location, review; transfers outside India | 27 | 04, 05, 17, 19, 29, 30 |
+| No real personal data outside production | 28 | 05 |
+| CAPTCHA mechanics (provider, widget, server verification) | 29 | 12 |
+| Breach notice to affected users (r.7(1)), the affected-set query | 30 | 16, 20 |
+| Rights and grievance desk: intake, identity check, `requestRegister`, deadlines, nomination (s.13, s.14, r.14) | 31 | 17, 18, 19, 20 |
+| Children and guardians (s.9, r.10–r.12), the r.11 guardian check, child flags in `subjectProfile` | 32 | 02, 04, 30 |
+
+## Registers vs runtime lookups
+
+`dataInventory`, `purposeRegister`, `recipientRegister` and `retentionSchedule` are **registers**. Each is a
+versioned file in the repo; 27 sets the format, and by default it is YAML under `docs/dpdp/`. The app loads each
+one as a read-only lookup, and patterns call that lookup, for example `purposeRegister.get(id)`. Changing a register
+is a reviewed change to that file.
+
+`disclosureLog`, `consentStore`, `requestRegister`, `subjectProfile` and `legalHoldRegister` are **runtime stores**
+in the app's database.
+
+## Shared binding names
+
+Use these exact names. A control may add its own bindings, but must not rename these.
+
+| Binding | Meaning |
+|---|---|
+| `dataInventory` | Register: every store, field and data class holding personal data, with country/region and retention class. Owner 27; field-level rules from 05 |
+| `purposeRegister` | Register: each specified purpose with its `ground` (consent or an s.7 clause), `kind` (service / communication / analytics (aggregate only) / profiling / marketing / tracking / advertising / legal; s.9(3) blocks tracking, profiling and advertising for children), the data classes it uses, allowed recipients, and `exemption` (a Fourth Schedule item, if claimed, see 32). Owner 04 |
+| `noticeRegistry` | Versioned privacy notices and their languages (owner 01) |
+| `consentStore` | Runtime, append-only consent records. Fields: subjectId, purposeId, channel, `state` (granted / denied / withdrawn / expired), noticeVersion, language, source (direct / consentManager), `proxy` (true when staff or a representative captured it, with the actor in `actorId`), and for 32 `guardianSubjectId`, `verificationMethod`, `verificationRef`, `verifiedBy`. Owner 02 |
+| `recipientRegister` | Register: processors and other fiduciaries that receive data: what, why, country, contract with security clauses. Owner 27 |
+| `disclosureLog` | Runtime: one row per actual disclosure of a person's data to a recipient (subjectId, recipientId, purposeId, data classes, at, `lawfulRequest` flag for s.11(2), `suppressed` flag for r.23(2)). Written by the purpose check at sharing time (04); read by 19 |
+| `subjectProfile` | Runtime: per-person attributes the controls need: `preferredLanguage` (01), `isChild`, `guardedAdult`, `guardianSubjectId` (32) |
+| `retentionSchedule` | Register: retention per data class (owner 17) and per log type (owner 15): legal minimum, ceiling, owner |
+| `erasureQueue` | Hand-over to 17: an erasure job. 17 applies holds and the r.8(3) minimum |
+| `legalHoldRegister` | Runtime: holds per subject and data class that block erasure, with reason and end date (owner 17) |
+| `requestRegister` | Runtime: one row per rights request or grievance (owner 31) |
+| `contactSource` | The one source of the DPO or contact details (owner 20) |
+| `identityVerifier` | Re-checks who is asking before a rights action or sensitive change |
+| `notifier` | Sends email, SMS or in-app messages through a registered channel, in `subjectProfile.preferredLanguage` |
+| `guardianVerifier` | Checks a parent (r.10) or lawful guardian (r.11) before consent is recorded (owner 32; 02 uses it) |
+| `processorNotifier` | Tells processors to stop processing, restrict or erase, and records their confirmation |
+| `authorizationGuard` | Server-side permission and scope check (owner 07) |
+| `sessionStore` | Server-side session and refresh state (owner 09) |
+| `tokenIssuer` / `tokenValidator` | Issue and verify tokens the product issues (owner 11) |
+| `secretStore` | Vault or secret manager, including signing and hashing keys (owner 26) |
+| `rateLimiter` | Counters and limits (owner 12) |
+| `clientAddressResolver` | The real client address behind trusted proxies (owner 12) |
+| `identifierHasher` | Normalises a typed identifier (NFKC, trim, lowercase) and returns a keyed HMAC, key from `secretStore` (owner 14; 08 and 12 use it) |
+| `captchaVerifier` | Server-side CAPTCHA token check (owner 29) |
+| `auditRecorder` | Writes audit events with the canonical fields; fills `eventId` and `at` itself (owner 13) |
+| `eventLogger` | Application security-event logger |
+| `redactionFilter` | Removes secrets and personal data from logs, errors and outbound payloads |
+| `alertSink` | Where alerts go (on-call, SIEM, chat) |
+| `clockSource` | Trusted, synchronised time |
+| `ciSystem` | The CI the project already uses |
+| `findingTracker` | Where security findings are tracked to closure |
+| `securityGate` | The required CI status check that blocks merge on failed security jobs (owner 21; 22 and 23 feed it) |
+
+## Standard calls in patterns
+
+Use these exact signatures so the same call reads the same everywhere:
+- `auditRecorder.write(event)`, or `write(tx, event)` inside a transaction.
+- `consentStore.hasConsent(subjectId, purposeId, channel?)`, `.latest(subjectId, purposeId, channel?)`,
+  `.append(record)`.
+- `purposeRegister.get(purposeId)`, `.list(filter?)`, `.classesOnlyFor(subjectId, purposeId)`. The last returns the
+  data classes used by no other purpose this person still has a ground for.
+- `disclosureLog.record(row)`, `.forSubject(subjectId)`.
+- `subjectProfile.get(subjectId)`.
+- `requestRegister.open({ type, subjectId, channel })` returns a `requestId`. Then `.update(requestId, { status })`
+  and `.close(requestId, outcome)`.
+- `erasureQueue.request({ subjectId, classIds, trigger, requestId? })`. The caller resolves `classIds`, for example
+  with `purposeRegister.classesOnlyFor(subjectId, purposeId)`.
+- `rateLimiter.consume(policyName, key)`.
+- `notifier.send(subjectId, templateId, data, { channels? })`.
+- `contactSource.current()`.
+- `secretStore.read(name)`.
+- `eventLogger.write(event)` for structured security events; `eventLogger.warn(message, fields)` and `.error(...)`
+  for operational messages with no `eventType`.
+- `identifierHasher.hash(typedIdentifier)`.
+- `captchaVerifier.verify(token, action, ip?)` returns a boolean.
+
+**Request register values (owner 31).**
+- Types: `access`, `correction`, `erasure`, `withdrawal`, `objection`, `grievance`, `nomination`, `nominee_action`.
+- Status: `received`, `verifying`, `in_progress`, `on_hold`, `closed`.
+- Outcome: `fulfilled`, `partly_fulfilled`, `refused`, `withdrawn_by_requester`.
+
+Whoever receives a request opens exactly one row. Controls 17, 18 and 19 take the `requestId` and update or close
+that row.
+
+**Rate-limit policy names (owner 12).** `signin`, `otp-send`, `otp-verify`, `signup`, `password-reset`,
+`rights-request`, `public-form`, `export`, `api-user`, `api-anon`.
+
+Retired names (do not use): `noticeStore`, `purposeCatalog`, `captchaGuard`, `keyStore`, `recipientRegistry`,
+`sharedWithSources`, `thirdPartyRecipients`, `personalDataSources`, `dataInventoryRegistry`, `piiFieldList`,
+`retentionScheduleRegistry`, `retentionPolicyStore`, `holdRegistry`, `legalHoldRegistry`, `contactDirectory`,
+`accountNotifier`, `notificationSender`, `confirmationSender`, `logSanitizer`, `piiMinimiser`, `capacityAlertSink`,
+`auditLogger`, `logEmitter`, `accessChecker`, `securityRulesSkill`, `clock`.
+
+## Canonical log fields and event types (owner 13)
+
+Fields:
+- `eventId` and `eventType`.
+- `outcome`: success, failure or denied.
+- `actorId`: opaque, see 08.
+- `actorType`: one of
+  - `user`: an end user acting on their own account;
+  - `staff`: an employee or admin;
+  - `service`: a service account or scheduled job, under its own ID;
+  - `system`: **only** for a write that could not be attributed. This is an alertable failure, see 13.
+- `subjectId`: opaque, the person whose data it is.
+- `resourceType`, `resourceId`, `purposeId`, `requestId` and `sourceAddress`.
+- `at`: from `clockSource`, in UTC with milliseconds.
+
+A control may add optional fields that hold no personal data:
+- `changedFields`, as field names;
+- `failureCategory`;
+- `priorFailures`;
+- `userAgent`;
+- `identifierHash`, from `identifierHasher`;
+- `exportManifestId`, a reference to the stored list of subjectIds an export or bulk read returned.
+
+Never put names, emails, phone numbers, tokens, passwords, OTPs or field values in a log record.
+
+**Event types (closed list; add new ones here first):**
+- **Auth:** `auth.signin`, `auth.signout`, `auth.mfa`, `auth.stepup`, `auth.password.change`, `auth.recovery`,
+  `auth.factor.change`, `auth.lock`, `auth.unlock`, `auth.link`.
+- **Session and tokens:** `session.expire`, `session.terminate`, `token.refresh`, `token.reuse`, `token.refused`,
+  `token.revoke`.
+- **Access:** `authz.denied`.
+- **Data:** `data.create`, `data.read`, `data.list`, `data.update`, `data.delete`, `data.export`, `data.restrict`,
+  `data.erase`, `data.disclose`.
+- **Consent and purpose:** `consent.grant`, `consent.deny`, `consent.withdraw`, `notice.published`, `notice.shown`, `notice.sent`,
+  `purpose.denied`, `objection.received`.
+- **Rights requests:** `request.open`, `request.update`, `request.close`.
+- **Child and guardian:** `guardian.verify`.
+- **Breach notices:** `breach.notice.sent`.
+- **Admin and config:** `role.assign`, `role.revoke`, `config.change` (including log configuration).
+- **Log pipeline:** `log.pipeline.gap`.
+
+Failures use the base type with `outcome: failure` and a `failureCategory` (14). For example, a failed sign-in is
+`auth.signin` with failure `bad_credential`.
+
+## Self, staff and on-behalf access (owner 07)
+
+- **Self:** `actorId == subjectId`. A person reaches their own data and rights features, whatever their `actorType`
+  (an employee using an HR tool is `staff` but acts as self on their own record).
+- **On behalf:** staff acting on someone else's record need a role that permits it (07), and the action is audited
+  with both IDs.
+
+## Which ground a control's law applies to
+
+Several duties attach to the processing ground:
+- **s.5 notice (01):** applies to consent requests.
+- **s.11 access (19) and s.12 correction/erasure on request (17, 18):** apply to data given with consent or under
+  s.7(a).
+- **Not limited to a ground:** s.8 duties (security, accuracy, erasure when the purpose ends), s.13 grievances and
+  s.14 nomination.
+
+For processing only on other s.7 grounds (for example employment, s.7(i)), a ground-limited control is
+**recommended practice**. Build it if the team decides to; its rules are then tagged `(policy)`. Its "Applies when"
+line says so, and Assess mode reports it as N/A (law) or as built by choice.
+
+## Default values (policy, not law)
+
+These are the defaults Build mode uses when the team has no answer. Each appears in its owner control as a decision,
+and the team's answer goes into `.dpdp-kit/project-bindings.md`. Rules state them as policy: `(policy)`.
+
+| Topic | Default | Owner |
+|---|---|---|
+| Password | At least 15 characters if it is the only factor, at least 8 with MFA. Allow 64 or more. Check against breached passwords. No composition rules, no forced rotation. (NIST SP 800-63B-4) | 06 |
+| MFA | Required for staff, admins and any role that can read other people's data. Offered to end users. | 06 |
+| Session (end users) | Idle 15 min, absolute 8 h | 09 |
+| Session (staff and admin) | Idle 5 min, absolute 4 h | 09 |
+| Browser session | Server-side session in an `HttpOnly; Secure; SameSite=Lax` cookie with the `__Host-` prefix (09). Tokens stay on the server in a backend-for-frontend (11). | 09, 11 |
+| Access token (APIs, mobile) | Lifetime ≤ 5 min. Refresh token rotated on every use, with reuse detection. Idle and logout enforced through `sessionStore`. | 11 |
+| Sign-in throttling | CAPTCHA after 3 failures in 15 min for one identifier. Temporary lock for 15 min after 10 failures in 15 min. Per source address, or per /64 for IPv6: 100 failures in 15 min. One address failing on ≥ 50 distinct identifiers in 15 min is treated as credential stuffing: CAPTCHA on every attempt from it. Counters are keyed on `identifierHasher` output, **whether or not the account exists**. | 12 |
+| CAPTCHA | Always on: `signup`, `otp-send`, `password-reset`, `public-form`. On sign-in: after the trigger above. Not on OTP verification. If the provider is down: fail closed, unless the team picks degraded mode, which halves the sign-in and OTP limits and alerts. A "CAPTCHA required" reply uses the endpoint's normal failure status with `captchaRequired: true`. | 12 |
+| OTP | Valid for 5 min. At most 5 checks per code, then the code is void. At most 3 sends per identifier in 15 min. | 12 |
+| Rights requests | At most 5 per person per day (`rights-request`) | 12 |
+| General API limits | 300 requests per minute per signed-in user; 60 per minute per address on anonymous routes | 12 |
+| Detection alerts | ≥ 20 `authz.denied` per actor in 10 min. Any `token.reuse`. ≥ 1 `auth.lock` for a staff account. An export or bulk read over 3× the actor's 30-day daily average. Any `config.change` to logging. `log.pipeline.gap` over 5 min. One address failing on ≥ 50 identifiers, or one identifier failing from ≥ 10 addresses, in 15 min. | 16 |
+| Log retention | At least 1 year (r.8(3)). Also 180 days in India where CERT-In applies. Ceiling: `TBD — owner` | 15 |
+| Personal data after an erasure request or the end of a purpose | Stop use now. Keep only what r.8(3) or another law needs, restricted to those purposes, then erase when the minimum ends. The r.8(3) year runs from the last processing other than that retention itself (kit reading, `TBD — legal owner`). | 17 |
+| Grievance response period | Publish a period ≤ 90 days (r.14(3)). The exact value is `TBD — owner`. | 31 |
+| Response period for access, correction and erasure requests | Not set by law. Default: the same as the grievance period, `TBD — owner`. | 31 |
+| TLS | TLS 1.2 or later, Mozilla "Intermediate" cipher suites, HSTS for 2 years | 25 |
+
+## Source tags
+
+Every Rule ends with the source that makes it a rule:
+- `(s.6(4))`, `(r.8(3))` — the Act or the Rules.
+- `(CERT-In)` — the CERT-In Directions of 2022.
+- `(ASVS 5.0 V3.3)`, `(NIST 800-63B)`, `(OWASP)`, `(RFC 9700)`, `(Mozilla TLS)`, `(WCAG 2.2)` — a named standard.
+- `(policy)` — the kit's default or the team's decision. It is not law, and the team may change it.
+- `(see NN)` — the rule is owned by control NN.
+
+A tag names the provision that **itself** imposes the rule. A stricter way of meeting a legal duty (for example a
+deep link where r.3(c) asks for "the particular communication link") is `(r.3(c); policy)`. Never present a policy
+or a standard as a requirement of DPDP.

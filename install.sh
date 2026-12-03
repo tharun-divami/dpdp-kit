@@ -16,7 +16,7 @@ DEST="$TARGET/dpdp-kit"
 # 1. Copy generic parts (skip when installing into the kit's own location)
 if [ "$SRC" != "$DEST" ]; then
   mkdir -p "$DEST"
-  for dir in skill templates tools; do
+  for dir in skill templates tools docs; do
     rm -rf "${DEST:?}/$dir"
     cp -R "$SRC/$dir" "$DEST/"
   done
@@ -45,7 +45,13 @@ fi
 CLAUDE_MD="$TARGET/CLAUDE.md"
 BLOCK="$DEST/templates/claude-md-block.md"
 touch "$CLAUDE_MD"
-if grep -q 'dpdp-kit:start' "$CLAUDE_MD"; then
+starts=$(grep -c 'dpdp-kit:start' "$CLAUDE_MD" || true)
+ends=$(grep -c 'dpdp-kit:end' "$CLAUDE_MD" || true)
+if [ "$starts" != "$ends" ] || [ "$starts" -gt 1 ]; then
+  echo "ERROR: CLAUDE.md has $starts dpdp-kit:start and $ends dpdp-kit:end markers; fix them by hand, then re-run" >&2
+  exit 1
+fi
+if [ "$starts" -eq 1 ]; then
   awk -v block="$BLOCK" '
     /dpdp-kit:start/ { while ((getline line < block) > 0) print line; skip = 1; next }
     /dpdp-kit:end/   { skip = 0; next }
@@ -60,7 +66,10 @@ fi
 if git -C "$TARGET" rev-parse --git-dir >/dev/null 2>&1; then
   for p in .dpdp-kit/project-bindings.md .claude/skills/dpdp-controls; do
     if git -C "$TARGET" check-ignore -q "$p"; then
-      echo "WARNING: $p is gitignored — add '!$p' to .gitignore so teammates get it" >&2
+      echo "WARNING: $p is gitignored, so teammates will not get it. Git cannot re-include a path whose parent" >&2
+      echo "         directory is ignored. Ignore the contents instead, for example:" >&2
+      echo "           .claude/*            then  !.claude/skills/   .claude/skills/*   !.claude/skills/dpdp-controls" >&2
+      echo "           .dpdp-kit/* is not needed; just do not ignore .dpdp-kit/" >&2
     fi
   done
 fi

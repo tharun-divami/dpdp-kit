@@ -1,81 +1,116 @@
 ---
 name: dpdp-controls
-description: India DPDP Act 2023 / DPDP Rules 2025 application controls. Use BEFORE building or changing features that collect, show, store, share, export, correct or delete personal data; consent, privacy notice, DPO/grievance contact; login, SSO/MFA, roles, sessions, tokens, CAPTCHA, rate limits; audit, failed-attempt or retention logs, SIEM; CI security (SDLC, SAST, scans, security UAT), TLS, secrets, data-flow maps, test data. Also use when asked to assess a project's DPDP compliance or gaps.
+description: India DPDP Act 2023 / DPDP Rules 2025 application controls. Use BEFORE building or changing features that collect, show, store, share, export, correct or delete personal data; privacy notice, consent, withdrawal, purposes; children or guardian data; rights requests, grievances, nomination, DPO contact, breach notices to users; login, passwords, SSO/MFA, roles, sessions, tokens, CSRF, CAPTCHA, rate limits; audit, failed-attempt or retention logs, SIEM; erasure and retention; CI security (SDLC, SAST, scans, security UAT), TLS, secrets, data-flow maps, test data. Also use when asked to assess a project's DPDP compliance or gaps.
 ---
 
 # DPDP Controls
 
-29 application controls, one file each in `controls/`. Every file is generic; this project's code is mapped in
-`.dpdp-kit/project-bindings.md`. Control numbers follow the client DPDP application checklist row order.
+32 application controls, one file each in `controls/`. Every file is generic. This project's code is mapped in
+`.dpdp-kit/project-bindings.md` in the host repo.
 
-## Mode A — Build or change code
+Two reference files back every control:
+- `reference/dpdp-law.md`: the Act and Rules provisions, with commencement dates, quoted from the official gazette.
+- `reference/conventions.md`: which control owns which rule or number, the shared binding names, the canonical log
+  fields, and default values.
+
+## Mode A: build or change code
 
 1. Find the controls that match the work in the index below.
-2. Read ONLY those files from `controls/`, never all of them.
-3. Open `.dpdp-kit/project-bindings.md`. Reuse the helper bound to each binding name; if it says
+2. Read ONLY those files from `controls/`, never all of them. Read `reference/conventions.md` once per session. Read
+   `reference/dpdp-law.md` only when a legal point needs checking.
+3. Open `.dpdp-kit/project-bindings.md`. Reuse the helper bound to each binding name. If a binding says
    "none — build it", build one shared helper and record it there.
-4. Ask the "Decide before building" questions that have no recorded answer under **Decisions**. Do not guess.
-5. Follow the Rules and Implementation steps, then run the Verify checklist and report each item as pass / fail / not run.
+4. Ask the "Decide before building" questions that have no recorded answer under **Decisions**. Do not guess. Legal
+   values marked `TBD — owner` come from the organisation, not from you.
+5. Follow the Rules and Implementation steps. The patterns are illustrative TypeScript: write the same logic in the
+   project's own stack and libraries.
+6. Run the Verify checklist and report each item as pass / fail / not run.
+7. When a rule points to another control ("see NN"), follow that control for that point. Do not invent a local
+   variant.
 
-## Mode B — Assess a project (gap review)
+## Mode B: assess a project (gap review)
 
-Use when asked "how DPDP compliant is this", "which controls exist", or before an audit.
+Use this when asked "how DPDP compliant is this", "which controls exist", or before an audit.
 
-1. If `.dpdp-kit/project-bindings.md` does not exist, copy `templates/project-bindings.md` there.
-2. For each control, read its file, then look for evidence in the code, CI, infra and docs. Read the code; do not
-   rely on design docs or older check lists alone, and note where they disagree with the code.
-3. Set a status for each control:
-   - **Implemented** — every Verify item is met and has evidence in the repo.
-   - **Partial** — some exists; list exactly what is missing.
-   - **Missing** — nothing found.
-   - **Not verifiable** — lives outside the repo (cloud console, GitHub settings, feature-flag values, vendor
-     contracts); name where to check.
-   - **N/A** — only with a written reason.
-4. Fill the bindings (file paths), status, decisions already made in code, and gaps in `.dpdp-kit/project-bindings.md`.
-5. Report a summary table: control, status, top gap, evidence path. Put security findings found on the way
+1. If `.dpdp-kit/project-bindings.md` does not exist, copy `dpdp-kit/templates/project-bindings.md` (kit root, not
+   the skill folder) there.
+2. For each control, read its file and check its **Applies when** line. If the condition is false, the status is
+   N/A and you write the reason. Some duties attach only to consent or s.7(a) processing (see "Which ground a
+   control's law applies to" in `reference/conventions.md`); a control built by choice for other grounds is reported
+   as "Implemented (policy)".
+3. Look for evidence in the code, CI, infrastructure config and docs. Read the code. Do not rely on design docs or
+   older checklists alone, and note where they disagree with the code.
+4. Grade the evidence for each Verify item, and say which level you reached:
+   - **E1 code**: the code or config that does it exists, and you read it.
+   - **E2 test**: an automated test or CI job checks it.
+   - **E3 run**: you saw the test or job pass, or ran it.
+   - **Not static**: the item needs a running system or a person (for example "move the clock"). Mark it as
+     not run; it does not lower the status.
+5. Set a status for each control:
+   - **Implemented**: every statically checkable Verify item is at E2 or higher.
+   - **Partial**: some of it exists, or items are only at E1. List exactly what is missing.
+   - **Missing**: nothing found.
+   - **Not verifiable**: it lives outside the repo (cloud console, GitHub settings, feature-flag values, vendor
+     contracts, organisational process). Name where to check.
+   - **N/A**: only with a written reason, normally the Applies when condition.
+6. Fill in `.dpdp-kit/project-bindings.md`: the bindings as file paths, the status, decisions already made in code,
+   and the gaps.
+7. Report a summary table: control, status, top gap, evidence path. Put security findings you found on the way
    (committed secrets, auth bypasses) first. Never print secret values.
 
-Large repos: assess controls in groups (01–05, 06–12, 13–18, 19–24, 25–29) so each group gets a full read.
+For large repos, assess in groups (01–05, 06–12, 13–18, 19–24, 25–32) so each group gets a full read.
 
 ## Index
 
 | # | File | Read when the work involves | Type |
 |---|---|---|---|
-| 01 | `01-show-privacy-notice.md` | privacy notice, collection screens, notice versions, languages | Feature |
-| 02 | `02-capture-consent.md` | consent checkboxes or screens, consent records, guardian/proxy consent | Feature |
-| 03 | `03-consent-withdrawal.md` | withdraw/revoke consent, stopping processing after withdrawal | Feature |
-| 04 | `04-enforce-purpose-restriction.md` | using data for a new purpose, marketing, analytics, sharing with others | Feature |
-| 05 | `05-remove-unnecessary-fields.md` | new form fields, DTOs, API responses, exports, outbound payloads | Feature |
-| 06 | `06-integrate-sso-mfa.md` | login, SSO/IdP, OTP, second factor, account recovery | Feature |
-| 07 | `07-implement-role-based-access.md` | roles, permissions, guards, admin/HR/staff access to records | Feature |
-| 08 | `08-unique-ids-only.md` | user/actor identifiers, shared accounts, service accounts, IDs in logs/URLs | Feature |
-| 09 | `09-auto-logout-control.md` | session timeout, idle logout, token lifetime | Feature |
-| 10 | `10-sqli-xss-protection.md` | raw SQL, query builders, rendering user content, HTML/URL output | Feature |
-| 11 | `11-oauth2-token-protection.md` | OAuth2 flows, JWT issue/verify, refresh tokens, token storage | Feature |
-| 12 | `12-enable-rate-limits.md` | rate limits, lockout, throttling public or auth endpoints | Feature |
-| 13 | `13-enable-crud-logs.md` | audit trail of create/read/update/delete on personal data | Feature |
-| 14 | `14-track-failed-attempts.md` | failed logins, failed OTP/permission checks, attempt records | Feature |
-| 15 | `15-retain-logs-12-months.md` | log retention, archive, expiry jobs | Infra |
-| 16 | `16-forward-logs-to-siem.md` | log shipping, central log store, SIEM, alerts | Feature |
-| 17 | `17-enable-delete-pipeline.md` | erasure requests, retention schedules, anonymisation, backups | Feature |
-| 18 | `18-allow-user-corrections.md` | users editing their own data, correction requests | Feature |
-| 19 | `19-downloadable-data.md` | "download my data", access requests, data summary export | Feature |
-| 20 | `20-show-dpo-details.md` | DPO / grievance officer contact, rights-response templates | Feature |
+| 01 | `01-show-privacy-notice.md` | privacy notice, sign-up and other collection screens, notice versions, languages | Feature |
+| 02 | `02-capture-consent.md` | consent screens or checkboxes, consent for notifications or marketing, consent records, Consent Managers | Feature |
+| 03 | `03-consent-withdrawal.md` | withdraw or revoke consent, stopping processing and processors after withdrawal | Feature |
+| 04 | `04-enforce-purpose-restriction.md` | using data for a new purpose; notifications, reminders, SMS/email/push sends; marketing, analytics, sharing; legitimate-use grounds | Feature |
+| 05 | `05-remove-unnecessary-fields.md` | new form fields (sign-up, profile, booking), DTOs, API responses, exports, outbound payloads, field-level encryption | Feature |
+| 06 | `06-integrate-sso-mfa.md` | sign-up and login, passwords, SSO/IdP, OTP, second factor, step-up, account recovery, account linking | Feature |
+| 07 | `07-implement-role-based-access.md` | roles, permissions, guards, list/search scoping, staff access to records | Feature |
+| 08 | `08-unique-ids-only.md` | user/actor identifiers, shared or service accounts, IDs in URLs, logs and tokens | Feature |
+| 09 | `09-auto-logout-control.md` | session timeout, idle logout, logout, session cookies | Feature |
+| 10 | `10-sqli-xss-protection.md` | queries, rendering user content, HTML/URL output, CSP, CSRF, CSV exports | Feature |
+| 11 | `11-oauth2-token-protection.md` | OAuth2/OIDC flows, JWT issue and verify, refresh tokens, token storage | Feature |
+| 12 | `12-enable-rate-limits.md` | rate limits, lockout, throttling, OTP limits, CAPTCHA triggers | Feature |
+| 13 | `13-enable-crud-logs.md` | audit trail of create/read/update/delete on personal data, log fields | Feature |
+| 14 | `14-track-failed-attempts.md` | failed logins, failed OTP or permission checks, attempt records | Feature |
+| 15 | `15-retain-logs-12-months.md` | log retention, archive, expiry jobs, log location, clock sync | Infra |
+| 16 | `16-forward-logs-to-siem.md` | log shipping, central log store, SIEM, detection alerts | Infra |
+| 17 | `17-enable-delete-pipeline.md` | erasure, account deletion, retention schedules, the one-year minimum, inactivity erasure, backups | Feature |
+| 18 | `18-allow-user-corrections.md` | users editing their own data, correction or completion requests | Feature |
+| 19 | `19-downloadable-data.md` | "download my data", access requests, summary of data and sharing | Feature |
+| 20 | `20-show-dpo-details.md` | DPO or contact display, contact in rights responses | Feature |
 | 21 | `21-secure-sdlc.md` | CI pipelines, branch protection, PR template, pre-commit hooks | Process |
-| 22 | `22-enable-sast.md` | SAST tools (SonarQube, Semgrep, FlyingDuck), scan gates | Process |
-| 23 | `23-app-vulnerability-scans.md` | dependency/SCA, container, DAST scans, scan schedule | Process |
+| 22 | `22-enable-sast.md` | SAST tools and scan gates | Process |
+| 23 | `23-app-vulnerability-scans.md` | dependency/SCA, container and DAST scans, SBOM, scan schedule | Process |
 | 24 | `24-security-uat.md` | security test plan, pentest/VAPT, release sign-off | Process |
-| 25 | `25-enforce-tls.md` | CDN/load-balancer TLS, HSTS, DB TLS, outbound HTTPS clients | Infra |
-| 26 | `26-store-secrets-securely.md` | API keys, passwords, env files, CI credentials, secret stores | Infra |
-| 27 | `27-document-data-flows.md` | new store, integration or recipient of personal data; data-flow map | Process |
+| 25 | `25-enforce-tls.md` | CDN/load-balancer TLS, HSTS, DB TLS, outbound HTTPS and SMTP clients | Infra |
+| 26 | `26-store-secrets-securely.md` | API keys, passwords, env files, CI credentials, signing keys, secret stores | Infra |
+| 27 | `27-document-data-flows.md` | new store, integration, SDK, SMS/email/push vendor, processor or recipient; transfers outside India | Process |
 | 28 | `28-mask-pii-non-prod.md` | seeding or refreshing dev/QA/UAT data, prod copies, test fixtures | Process |
 | 29 | `29-add-captcha.md` | CAPTCHA on login, OTP, sign-up, public forms | Feature |
+| 30 | `30-notify-breach.md` | breach notices to affected users, incident affected-set queries | Feature |
+| 31 | `31-rights-grievance-desk.md` | rights request intake, grievances, nomination, deadlines, acknowledgements | Feature |
+| 32 | `32-children-and-guardians.md` | users under 18, dependants, age checks, parental consent, guardian of a person with disability, ads or tracking for minors | Feature |
+
+Controls 01–29 follow the row order of a common DPDP application checklist used in Indian audits. Controls 30–32
+cover duties the Act and Rules require at application level that the checklist does not list.
 
 ## Rules for every control
 
-- Cite the official DPDP Act 2023 / DPDP Rules 2025 text. Client summaries and slides are hints, not sources.
-- Legal choices (retention periods, purposes, lawful basis, response deadlines) come from the organisation. Mark them
-  `TBD — <owner>`; never invent them.
-- Code-level security rules (SQL, XSS, secrets, TLS, uploads) are in the `security-rules` skill when it is installed;
-  follow it rather than repeating it here.
-- Every control ends with evidence an auditor can check: a file path, a test run, a CI run or a record.
+- Cite the official Act and Rules text (`reference/dpdp-law.md`). Summaries, slides and checklists are hints, not
+  sources.
+- Every Rule carries a source tag: law, a named standard, `(CERT-In)` or `(policy)`. Never present a policy value or
+  CERT-In as a DPDP requirement.
+- Legal choices (retention ceilings, purposes, lawful ground, response periods) come from the organisation. Mark them
+  `TBD — <owner>` and never invent them.
+- Every control ends with evidence an auditor can check: a file path, a test run, a CI run, or a record.
+- Controls 01–32 cover the application and its delivery pipeline. Database-side controls (encryption at rest,
+  backups, restore and DR, DBA access, DB audit logs, hardening, network exposure) are in `controls/db/` (DB-01 to
+  DB-28, index in `controls/db/README.md`): read the matching DB file when the work is on the database itself.
+  Infrastructure, endpoints and vendor contracts belong to separate checklists; Assess mode reports them as
+  "Not verifiable".

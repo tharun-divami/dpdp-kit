@@ -1,77 +1,108 @@
-# Control 29: Add CAPTCHA (bot protection on public and credential endpoints)
+# Control 29: Add CAPTCHA (bot challenge, verified on the server)
 
-**DPDP:** DPDP Rules 2025 r.6(1)(g) — general clause; CAPTCHA is an engineering interpretation (client sheet: "Prevents bot attacks").
+**DPDP:** Act s.8(5); Rules r.6(1)(b), r.6(1)(g). The law does not name CAPTCHA; this control is one way to meet the duty.
+**Also:** OWASP Automated Threats (OAT-007 credential cracking, OAT-008 credential stuffing); OWASP ASVS 5.0 V6; WCAG 2.2 SC 3.3.8
 **Type:** Feature (frontend + backend)
-**Bindings:** `captchaProvider`, `captchaVerifier` (server guard/middleware), `captchaWidget`, `captchaPolicy`, `rateLimiter`
-**Related controls:** 12 Rate limiting, 14 Failed-login logging, 20 DPO details (grievance form)
+**Applies when:** The product has password sign-in, OTP sending, self sign-up, password reset or a public form. SSO-only products can mark it N/A.
+**Bindings:** `captchaVerifier`, `captchaPolicy`, `captchaWidget`, `rateLimiter`, `secretStore`, `eventLogger`, `alertSink`, `recipientRegister`
+**Related controls:** 01 Privacy notice, 12 Rate limits, 14 Failed attempts, 26 Secrets, 27 Data-flow map, 31 Rights and grievance desk
 
 ## Requirement
 
-What the law asks: technical measures that make security safeguards effective (r.6(1)(g)).
-What the control means in the app: automated clients cannot brute-force logins, spam OTPs, enumerate users or
-flood public forms. A human-verification challenge is required on those endpoints and verified on the server.
+What the law asks: "reasonable security safeguards to prevent personal data breach" (s.8(5)), including access
+control to computer resources (r.6(1)(b)) and effective technical measures (r.6(1)(g)).
+What the control means in the app: bots cannot cheaply brute-force sign-in, spam OTPs, mass-register or flood public
+forms. Where 12 says a challenge is due, the server verifies a CAPTCHA token with the provider. The provider receives
+users' IP and device signals, so it is a recipient listed in `recipientRegister` (see 27). Which endpoints need
+CAPTCHA, when it triggers, what happens when the provider is down and the reply shape are owned by 12; this control
+owns only the provider, the widget and server verification.
 
 ## Decide before building
 
-Ask the user; do not guess. Record the answer in `.dpdp-kit/project-bindings.md` under "Decisions".
-- Provider — reCAPTCHA v2/v3, hCaptcha, Cloudflare Turnstile, or self-hosted. Default: Turnstile or hCaptcha (privacy-friendlier); self-hosted if client networks block third parties.
-- Endpoints in scope — Default: password login, OTP send/verify, sign-up, forgot/reset password, public contact/grievance forms. SSO logins excluded (the IdP protects them).
-- Always-on vs risk-based (after N failures) — Default: always-on for OTP send and public forms; after 3 failures for password login, if the provider supports it.
-- Per-tenant opt-out — only if a business need exists; the default stays ON (fail closed).
+Ask the user; do not guess. Record the answers in `.dpdp-kit/project-bindings.md` under "Decisions".
+- **D1 Provider** — options: Cloudflare Turnstile / hCaptcha / reCAPTCHA / self-hosted (for example a proof-of-work challenge). Default: Turnstile or hCaptcha, because they collect less for advertising; self-hosted if users' networks block third parties or the transfer check in 27 fails.
+- **D2 Per-tenant opt-out** — Default: none; an opt-out needs a written business reason and stays server-side.
 
 ## Rules
 
-- Verification happens on the server for every protected request; the frontend widget alone protects nothing. — why: bots call the API directly.
-- The server verifies the token with the provider's verify API using the secret key, checks success, hostname/action, and score threshold (v3), and rejects reused or expired tokens. — why: tokens can be replayed or harvested from another site.
-- Fail closed: if config lookup or the provider fails, require CAPTCHA / reject, and log it. — why: an outage must not open the door.
-- The secret key is server-side only (control 26); only the site key goes to the frontend.
-- Enforcement is decided by server policy (`captchaPolicy`), never by a client flag or header. — why: a client-controlled "captcha off" is a bypass.
-- Any kill switch is environment-level, audited, and off in production by default.
-- CAPTCHA complements, not replaces, rate limiting and account lockout (controls 12 and 14).
-- Errors are generic ("verification failed") and do not reveal whether the account exists (security-rules 22).
-- Provide an accessible option (audio or invisible/managed challenge).
+- Every protected request is verified on the server; the widget alone protects nothing. (OWASP)
+- `captchaVerifier` calls the provider's verify API with the secret key and checks `success` and `hostname`, plus `action` and the score threshold where the provider returns them. (OWASP)
+- A missing, expired or reused token (`timeout-or-duplicate`) is rejected. (OWASP)
+- On provider error, `captchaVerifier.verify` returns false, `eventLogger` records it and `alertSink` is alerted; a provider error is never a pass. Any degraded mode is decided by 12. (see 12)
+- Whether a request needs CAPTCHA is decided by `captchaPolicy` on the server, never by a client flag, header or body field. (OWASP)
+- Endpoints, triggers, degraded mode and the "CAPTCHA required" reply come from 12; this control sets no numbers of its own. (see 12)
+- CAPTCHA never replaces rate limits or lockout. (see 12)
+- The secret key lives in `secretStore`; only the site key reaches the frontend. (see 26)
+- Any kill switch is environment-level, audited, and off in production. (policy)
+- Failure messages are generic and identical for existing and unknown accounts. (see 12)
+- The challenge has an accessible path (invisible or managed mode, or audio), and no cognitive puzzle is the only option. (WCAG 2.2)
+- The provider is in `recipientRegister` with its country and contract; whether the notice names it follows 01 D3 (see 01). (see 27)
 
 ## Implementation steps
 
-1. List the endpoints in scope and how auth requests reach the server.
-2. Settle the decisions; get provider keys into the secret store.
-3. Implement `captchaVerifier` as one reusable guard/middleware; apply it to every in-scope endpoint.
-4. Implement `captchaPolicy` (which methods/tenants require it), failing closed.
-5. Add `captchaWidget` to the matching forms; send the token with the request; reset the widget on failure.
+1. Take the in-scope endpoints and triggers from 12; note how requests reach the server.
+2. Settle D1–D2; put provider keys in `secretStore`; add the provider to `recipientRegister` (see 27).
+3. Implement `captchaVerifier.verify(token, action)` once; apply it through `captchaPolicy` to every in-scope endpoint.
+4. Log and alert provider errors with `eventLogger` and `alertSink`; wire 12's outage choice with `rateLimiter`.
+5. Add `captchaWidget` to the matching forms; send the token; reset the widget after each attempt.
 6. Write the tests under Verify.
 
 ## Correct pattern
 
 ```typescript
-// server: one guard, policy-driven, fail closed
-@UseGuards(CaptchaGuard)           // reads policy for this method; verifies token server-side
-@Post("auth/otp/send")
-sendOtp(@Body() dto: SendOtpDto) { ... }
-
-async verify(token: string, ip: string) {
-  const r = await provider.siteverify({ secret: env.CAPTCHA_SECRET, response: token, remoteip: ip });
-  if (!r.success || r.hostname !== expectedHost) throw new UnauthorizedException("Verification failed");
+// Illustrative TypeScript: adapt to the host stack using the bindings.
+// captchaVerifier.verify: the signature control 12 calls. true only on a real pass.
+async function verify(token: string | undefined, action: string, ip?: string): Promise<boolean> {
+  if (!token) return false;
+  try {
+    const secret = await secretStore.read("captcha-secret");
+    const body = new URLSearchParams({ secret, response: token, ...(ip ? { remoteip: ip } : {}) });
+    const res = await fetch(PROVIDER_VERIFY_URL, { method: "POST", body, signal: AbortSignal.timeout(3000) });
+    const r = await res.json();
+    return r.success === true && r.hostname === EXPECTED_HOST
+      && (!PROVIDER_RETURNS_ACTION || r.action === action)          // Turnstile, reCAPTCHA v3
+      && (r.score === undefined || r.score >= MIN_SCORE);            // score-based providers
+    // success is false for a reused or expired token (error code timeout-or-duplicate)
+  } catch {
+    eventLogger.warn("captcha provider error", { failureCategory: "captcha_provider_error" }); // not an audit event
+    alertSink.raise("captcha provider unreachable");
+    return false;                                      // never a pass; outage mode: see 12
+  }
 }
+
+// guard for endpoints 12 marks always-on; sign-in uses 12's trigger. failure = the endpoint's normal failure reply
+async function captchaGate(req: PublicRequest, action: string, failure: HttpResult): Promise<HttpResult | null> {
+  if (!captchaPolicy.required(action)) return null;    // server-side policy, values from 12
+  const ok = await captchaVerifier.verify(req.body.captchaToken, action, req.peer);
+  return ok ? null : { status: failure.status, body: { ...failure.body, captchaRequired: true } };  // shape: see 12
+}                                                      // rateLimiter (12) still runs after this gate
 ```
 
 ## Bad pattern
 
 ```typescript
 if (req.headers["x-skip-captcha"] === "true") return next();   // BAD: client-controlled bypass
-if (!body.captchaToken) return next();                          // BAD: missing token treated as pass
-catch (e) { return true; }                                      // BAD: provider error fails open
+if (!req.body.captchaToken) return next();                     // BAD: missing token treated as pass
+try { await verifyToken(t); } catch { return next(); }          // BAD: provider error fails open
 ```
 
 ## Verify
 
-- [ ] Each in-scope endpoint returns 401/400 with no token, an invalid token, and a reused token.
-- [ ] Provider/config failure → request rejected (fail closed) and logged.
-- [ ] No client flag/header can disable the check.
-- [ ] Secret key absent from frontend bundle.
-- [ ] Widget shown on every in-scope form, including on mobile and in the client's network.
+- [ ] Call each in-scope endpoint directly (curl) without a token → the endpoint's normal failure status with `captchaRequired: true` (12).
+- [ ] Token minted for another hostname or action → rejected.
+- [ ] Replay a token that already passed → rejected.
+- [ ] Block the provider in a test: `verify` returns false (then 12's outage rule applies); a warning and an alert are recorded.
+- [ ] Send `x-skip-captcha: true` or `captchaRequired: false` in the body → no effect.
+- [ ] Grep the CAPTCHA code for numeric thresholds: none; it reads 12's values.
+- [ ] With CAPTCHA disabled in a test, 12's limits still refuse excess attempts.
+- [ ] Grep the frontend build for the secret key: no hit.
+- [ ] Production config has the kill switch off; toggling it writes an audit event.
+- [ ] CAPTCHA failure on an existing and an unknown account gives the same status and body.
+- [ ] The challenge can be completed with keyboard and a screen reader.
+- [ ] `recipientRegister` lists the provider with its country and contract; the notice matches 01 D3.
 
 ## Evidence for audit
 
-- Endpoint list with CAPTCHA status (policy export).
-- Test run for the cases above.
-- Screenshots of the challenge on login, OTP and public forms.
+- Endpoint list with CAPTCHA status (`captchaPolicy` export).
+- Test run for the cases above; screenshots of the challenge on each form.
+- The provider's `recipientRegister` row.
