@@ -3,9 +3,6 @@
 Claude Code skill for the application controls of India's Digital Personal Data Protection Act 2023 and DPDP Rules 2025.
 It helps Claude build DPDP features the right way the first time, and assess an existing project for gaps.
 
-Companion to [security-kit](https://github.com/tharun-divami/security-kit): security-kit covers code-level secure
-coding (SAST/VAPT); dpdp-kit covers what the DPDP law needs the application and its delivery process to do.
-
 ## How it works
 
 1. `CLAUDE.md` gets a short managed block that points Claude at the `dpdp-controls` skill.
@@ -18,7 +15,7 @@ coding (SAST/VAPT); dpdp-kit covers what the DPDP law needs the application and 
 4. `.dpdp-kit/project-bindings.md` in the host repo maps each generic binding name (for example `requestRegister`,
    `captchaVerifier`) to that repo's own code, and records decisions and gaps.
 
-There is no edit hook (unlike security-kit): most DPDP controls are about behaviour across many files, which a regex
+There is no edit hook: most DPDP controls are about behaviour across many files, which a regex
 on one edit cannot judge.
 
 ## Layout
